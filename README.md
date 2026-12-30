@@ -1,8 +1,8 @@
 # Beech Tree Management
 
 Run a 200-floor megablock at night in the rain. Build rooms on the four faces of
-the tower, keep the power and water running, treat the sick, and lock the blast
-doors when raiders come.
+the tower, keep the power and water running, look after the people who move in, and
+hold the blast doors when raiders come.
 
 **Play it:** <https://testudo-forge-llc.github.io/beech-tree-management/>
 
@@ -11,32 +11,85 @@ three.js.
 
 ## How to play
 
-- **Build:** tap an empty bay and pick a room. Tap a built room to demolish it for
-  a partial refund.
-- **Look around:** drag to turn the tower and climb floors, scroll to climb, or use
-  the Turn, Up and Down buttons.
-- **Open new floors:** each floor unlocks once the one below it has 5 rooms.
-- **Survive raids:** raiders start coming once you have 20 residents. Press
-  **LOCK DOWN** before the countdown ends. While the doors are shut nobody new
-  moves in, shops earn half, and unrest builds, so open up again afterwards.
+A short tutorial starts with your first tower. To see it again, press **?** and
+choose **Play the tutorial**.
+
+- **Build:** tap an empty bay and pick a room. Tap a built room to look inside or
+  demolish it for a partial refund.
+- **Look around:** drag to turn the tower and climb floors, or use the Turn, Up and
+  Down buttons.
+- **Open new floors:** fill 5 bays on a floor to open the next.
+- **Deal with trouble:** tap an alert or the red banner to see your choices.
+- **See how the block is doing:** press **?** or the numbers at the top.
 - **Start over:** press **New game** twice.
 
-| Room | Base cost | What it does |
-| --- | --- | --- |
-| Hab unit | 100 | Houses 8 residents. Uses 2 power and 2 water. |
-| Generator | 150 | Makes 12 power. |
-| Water recycler | 150 | Makes 12 water. Uses 2 power. |
-| Shop | 120 | Earns credits from residents. Uses 1 power. |
-| Security post | 200 | Calms unrest and blunts raids. Uses 1 power. |
-| Infirmary | 500 | Treats the sick, slowly. Uses 3 power. Each one costs 4 times the last. |
+### Rooms
 
-Costs rise by 5% of the base for each floor you climb.
+| Room | Base cost | What it does | Uses |
+| --- | --- | --- | --- |
+| Hab unit | 100 | Houses 8 residents, who pay rent. | 2 power, 2 water |
+| Generator | 150 | Makes 12 power. | 0.15 credits a second |
+| Water recycler | 150 | Makes 12 water. | 2 power, 0.15 credits a second |
+| Shop | 120 | Serves 10 residents and earns more than rent. | 1 power |
+| Security post | 200 | Watches over 40 residents, calms unrest and blunts raids. | 1 power, 0.35 credits a second |
+| Infirmary | 500 | Treats the sick, slowly. Each new one costs 4 times the last. | 3 power, 0.8 credits a second |
+
+Every floor up adds 18% of the base cost.
+
+### Unrest, health and power
+
+- **Unrest:** crowding, shortages, sickness, shut doors and damage push it up.
+  Security posts and time bring it down. At 75% nobody new moves in. At 90% there is
+  a riot: one in ten residents leaves and 15% of your credits are looted.
+- **Health:** too little water makes three times as many people sick. When more than
+  12% of the block is sick, people die.
+- **Power:** use more than you make for about a minute and the grid trips, blacking
+  out the whole block.
+- **Fires and fevers:** a fire guts its room and can spread, so send a crew. A fever
+  climbs from floor to floor until you quarantine it, and infirmaries or medicine
+  cure it.
+
+### Raids
+
+Raids start once 20 people live in the block, and grow with it.
+
+- **Rammers** wear the doors down. Press **LOCK DOWN** to keep them out, and repair
+  the doors afterwards. At 0% they break.
+- **Climbers** go over the doors, so send guards.
+- **A toll gang** blocks the street until it is paid, bored or driven off.
+
+Turrets and guards drive raiders off. Any who get in wreck rooms, generators first,
+and may take people from the habs. You can pay for them or send a rescue.
+
+Don't leave the doors shut for long. Nobody moves in, unrest builds, and after 20
+seconds deliveries stop and the shops start to run dry.
+
+### People and crews
+
+- **People:** once 12 people live in the block, some introduce themselves and ask for
+  things. Help the same person three times and the whole block gains something for
+  good.
+- **Crews:** once 50 people live there, crews ask to trade goods out of a hab. They
+  pay well, but some deals go bad and leave you with a debt to settle.
+- **Milestones:** optional goals that unlock new colors for the tower's edge lights.
+
+### How a block is lost
+
+- Three riots within four minutes.
+- Running out of credits after two bailouts from the city.
+- Everyone leaving, once 20 people have lived there.
+
+You always get a warning first.
 
 ## Saves
 
-The game saves every second to the browser's `localStorage`, under the key
-`beechtree.v1`. Saves stay in that browser, at that web address: they do not move
-between devices, and clearing site data erases them.
+The game saves every five seconds, on every action, and when you leave the page. The
+tower is stored in the browser's `localStorage` under the key `beechtree.v1`. Edge
+light colors, tutorial progress and the sound setting have their own keys, which
+also start with `beechtree.`.
+
+Saves stay in that browser, at that web address: they do not move between devices,
+and clearing site data erases them.
 
 ## Development
 
@@ -47,7 +100,8 @@ step. To run it locally:
 python3 -m http.server 8000
 ```
 
-Then open <http://localhost:8000>.
+Then open <http://localhost:8000>. Add `#speed` to the address to show frames a
+second.
 
 To ship a new version, replace `index.html` and push to `main`. Keep the
 `beechtree.v1` key and its data format compatible, or players lose their saves.
