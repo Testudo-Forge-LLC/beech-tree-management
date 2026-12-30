@@ -38,11 +38,18 @@ Every floor up adds 18% of the base cost.
 
 ### Unrest, health and power
 
+Keep **Sick** and **Unrest** green at the top of the screen.
+
+| | Green | Yellow | Red |
+| --- | --- | --- | --- |
+| Unrest | under 40% | from 40% | from 75%, when nobody new moves in |
+| Sick | up to 5% of the block | more than 5% | over 12%, when people die |
+
 - **Unrest:** crowding, shortages, sickness, shut doors and damage push it up.
-  Security posts and time bring it down. At 75% nobody new moves in. At 90% there is
-  a riot: one in ten residents leaves and 15% of your credits are looted.
-- **Health:** too little water makes three times as many people sick. When more than
-  12% of the block is sick, people die.
+  Security posts and time bring it down. At 90% there is a riot: one in ten residents
+  leaves and 15% of your credits are looted.
+- **Health:** too little water makes three times as many people sick. One infirmary
+  can look after about 117 people.
 - **Power:** use more than you make for about a minute and the grid trips, blacking
   out the whole block.
 - **Fires and fevers:** a fire guts its room and can spread, so send a crew. A fever

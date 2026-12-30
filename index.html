@@ -30,6 +30,13 @@ h1{margin:0;font-family:var(--display);font-size:20px;font-weight:700;letter-spa
 #stats b{color:var(--text);font-weight:600}
 #stats .bad b{color:var(--red)}
 #stats .warn b{color:var(--amber)}
+/* unrest and sickness: a colour, and a shape for anyone who can't tell the colours apart */
+#stats .ok b,#stats .ok i{color:var(--green)} #stats .watch b,#stats .watch i{color:#ffe14d} #stats .act b,#stats .act i{color:var(--red)}
+#stats i{font-style:normal;font-weight:400;font-size:.9em}
+#stats .ok b::before,#stats .watch b::before,#stats .act b::before{content:'\25CF';display:inline-block;margin-right:4px;font-size:.8em}
+#stats .watch b::before{content:'\25B2'} #stats .act b::before{content:'\25A0'}
+/* itch.io lays its own buttons over the top right corner of the page */
+@media (min-width:700px){.itch header{padding-right:225px}}
 #help{margin-left:auto;min-height:36px;width:40px;padding:0;font-family:var(--display);font-weight:700;font-size:16px}
 #mute{min-height:36px;width:40px;padding:0;display:grid;place-items:center}
 #mute svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -213,7 +220,7 @@ const TUNE = {
   upkeep: { hab: 0, gen: 0.15, water: 0.15, shop: 0, sec: 0.35, med: 0.8 },   // credits a second to keep a room running
   arrive: 0.5,                           // chance each second that someone moves in
   fallSick: 0.003, recover: 0.006, cure: 0.35,                  // per resident, per sick person, per infirmary
-  crowd: 0.14, calm: 0.08, guards: 0.24, guardServes: 40,       // unrest: a full block, time passing, security cover
+  crowd: 0.14, calm: 0.11, guards: 0.24, guardServes: 40,       // unrest: a full block, time passing, security cover
   sickAnger: 1.2, darkAnger: 1.2, dryAnger: 1.0, sealAnger: 0.4,
   riotAt: 90, riotTo: 60,
   relief: 400,
@@ -228,7 +235,7 @@ const $ = (id) => document.getElementById(id);
 function freshState() {
   return {
     credits: 600, res: 6, sick: 0, unrest: 10, doors: true, turn: 0, floor: 1,
-    nextRaid: 75, raid: 0, raidFace: 0, after: 0, afterOpen: false, afterLoot: 0, shut: 0, stock: 100, in: null, wreck: {}, taken: null, door: [100, 100, 100, 100], mend: [0, 0, 0, 0], down: [0, 0, 0, 0], turrets: 0, tout: 0, force: 2, raids: 0, kind: 'ram', n: 0, size: 0, shoo: 0, shooed: 0, ram: 0, toll: 0, away: null, deal: null, grudge: null, riots: 0, strain: 0, crews: {}, offer: null, nextOffer: 50, assize: 0, assizeFace: 0, folk: [], left: [], gifts: [], nextFolk: 20, goals: {}, held: 0, clock: 0, lastRiot: 0, riotLog: [], peak: 0, bailouts: 0, debt: 0, empty: 0, over: '', nextTrouble: 90, relief: 0, fires: {}, burnt: {}, outbreak: null, blackout: null, log: ['The block is yours. Tap an empty bay to build, and drag to turn it or climb.'],
+    nextRaid: 75, raid: 0, raidFace: 0, after: 0, afterOpen: false, afterLoot: 0, shut: 0, stock: 100, in: null, wreck: {}, taken: null, door: [100, 100, 100, 100], mend: [0, 0, 0, 0], down: [0, 0, 0, 0], turrets: 0, tout: 0, force: 2, raids: 0, kind: 'ram', n: 0, size: 0, shoo: 0, shooed: 0, ram: 0, toll: 0, away: null, deal: null, grudge: null, riots: 0, strain: 0, crews: {}, offer: null, nextOffer: 50, assize: 0, assizeFace: 0, folk: [], left: [], gifts: [], nextFolk: 20, nextAsk: 60, goals: {}, held: 0, clock: 0, lastRiot: 0, riotLog: [], peak: 0, bailouts: 0, debt: 0, empty: 0, over: '', nextTrouble: 90, relief: 0, fires: {}, burnt: {}, outbreak: null, blackout: null, log: ['The block is yours. Tap an empty bay to build, and drag to turn it or climb.'],
     rooms: { '0_1_0': 'hab', '0_1_1': 'gen', '0_1_2': 'water', '1_1_1': 'med' }
   };
 }
@@ -308,7 +315,7 @@ function tick() {
   raidTick(); if (S.over) return; wreckTick();
   gateTick(d); if (S.over) return;
   if (!attack() && S.res >= 20 && !S.blackout && !S.assize && !S.deal && !(guide.step >= 0 && guide.step < 7 && S.clock < 900) && Object.keys(S.fires).length < 2 && --S.nextRaid <= 0) startRaid();
-  deliveries(); folkTick(d); goalTick(); endTick(d); if (S.over) return;
+  deliveries(); folkTick(d); nextRequest(); goalTick(); endTick(d); if (S.over) return;
   drawHud(); syncRoomPeople();
   if (sel || panel) refreshSheet();
   hear(); checkGuide();
@@ -333,7 +340,7 @@ function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } cat
 /* ---------- crews: people who trade goods out of a hab unit and pay you to look away ----------
    What they sell is never named. A crew's deals can go bad, it turns on you after three, and it may be reported for selling to kids.
    Either makes it a target: it pays nothing from then on and stirs up the block until it is cleared out. */
-const CREWS = { from: 50, every: 70, wait: 45, cut: 1, most: 6, bad: 3, unrest: 0.04, badUnrest: 0.24, clear: 8, assize: 28, inside: 10 };
+const CREWS = { from: 50, every: 220, refused: 120, wait: 45, cut: 1, most: 6, bad: 3, unrest: 0.04, badUnrest: 0.24, clear: 8, assize: 28, inside: 10 };
 const CREW_NAMES = ['Tin Lanterns', 'Ninepins', 'Saltboxes', 'Copper Kettles', 'Low Stairs', 'Grey Umbrellas', 'Quiet Hands', 'Night Porters', 'Loose Buttons', 'Paper Moons'];
 const crewKeys = () => Object.keys(S.crews), crewBad = (x) => x.kids || x.acts >= CREWS.bad, crewCut = (x) => crewBad(x) || x.clear ? 0 : Math.min(CREWS.most, CREWS.cut + S.res / 50) * (S.doors ? 1 : 0.4);
 const crewPay = () => crewKeys().reduce((n, k) => n + (shutFloor(+k.split('_')[1]) || S.fires[k] ? 0 : crewCut(S.crews[k])), 0);
@@ -363,15 +370,15 @@ function crewTick() {
   }
   const o = S.offer;
   if (o) { if (--o.left <= 0 || S.rooms[o.k] !== 'hab') { S.offer = null; if (panel === 'offer') closeSheet(); say('The ' + o.name + ' gave up waiting and moved on.'); } }
-  else if (!S.assize && S.res >= CREWS.from && crewKeys().length < Math.min(4, Math.ceil(S.res / 60)) && --S.nextOffer <= 0) {
-    S.nextOffer = CREWS.every + Math.floor(Math.random() * 60); const free = Object.keys(S.rooms).filter((k) => S.rooms[k] === 'hab' && !S.crews[k] && !S.fires[k] && !S.wreck[k]), names = CREW_NAMES.filter((n) => !crewKeys().some((k) => S.crews[k].name === n));
+  else if (!S.assize && S.res >= CREWS.from && crewKeys().length < Math.min(4, Math.ceil(S.res / 60)) && (S.nextOffer > 0 ? --S.nextOffer <= 0 : true) && calmNow()) {
+    S.nextOffer = CREWS.every + Math.floor(Math.random() * 100); S.nextAsk = Math.max(S.nextAsk, ASK.apart); const free = Object.keys(S.rooms).filter((k) => S.rooms[k] === 'hab' && !S.crews[k] && !S.fires[k] && !S.wreck[k]), names = CREW_NAMES.filter((n) => !crewKeys().some((k) => S.crews[k].name === n));
     if (free.length) { S.offer = { k: any(free), name: any(names), left: CREWS.wait }; say('A crew called the ' + S.offer.name + ' wants to trade from a hab, ' + where(S.offer.k) + '.'); }
   }
 }
 function crewAct(name) {
   const o = S.offer, k = sel && key(sel.face, sel.floor, sel.col), x = k && S.crews[k];
   if (name === 'allow' && o) { S.credits += DEAL.up + S.res; S.crews[o.k] = { name: o.name, t: 0, acts: 0, kids: false, clear: 0 }; S.offer = null; instDirty = true; say('The ' + o.name + ' are trading, ' + where(o.k) + '. You get a cut.'); closeSheet(); }
-  if (name === 'refuse' && o) { S.offer = null; say('You turned the ' + o.name + ' away.'); closeSheet(); }
+  if (name === 'refuse' && o) { S.nextOffer += CREWS.refused; S.offer = null; say('You turned the ' + o.name + ' away.'); closeSheet(); }
   if (name === 'guards' && x && !x.clear) { const c = guardCost(k); if (S.credits < c || !working().sec || S.assize) return; S.credits -= c; x.clear = CREWS.clear; instDirty = true; play('bust'); say('Security is going in after the ' + x.name + ', ' + where(k) + '.'); }
   if (name === 'assize' && !S.assize && crewKeys().length) { const c = assizeCost(); if (S.credits < c || !S.doors || attack()) return; S.credits -= c; S.assize = CREWS.assize; for (const q of crewKeys()) S.crews[q].clear = 0; play('assize'); say('The Assize are on their way to the ' + FACES[((S.turn % 4) + 4) % 4].toLowerCase() + ' doors.'); S.assizeFace = ((S.turn % 4) + 4) % 4; }
 }
@@ -401,6 +408,9 @@ function crewLive() {
   const g = document.querySelector('#sheet [data-do=guards]'), a = document.querySelector('#sheet [data-do=assize]'); if (g) g.disabled = !n || S.credits < guardCost(k); if (a) a.disabled = !S.doors || attack() || S.credits < assizeCost();
 }
 
+/* people only ask when nothing else is waiting for an answer, and not often: this many calm seconds apart */
+const ASK = { gap: 110, more: 70, apart: 60 };
+const calmNow = () => !attack() && !S.after && !asking() && !S.offer && !S.deal && !S.taken && !S.blackout && !S.outbreak && !S.assize && !broken() && !Object.keys(S.fires).length && !toMend().length;
 /* ---------- people you know: a few residents with a name, a job and a story in three parts ----------
    Each asks for something now and then. Help three times and they give the block something lasting. */
 const FOLK = {
@@ -437,7 +447,7 @@ const FOLK = {
     { say: 'My amplifier gave up. 130 would bring it back.', give: 130, thanks: 'You will hear me on the roof now. Sorry in advance.' },
     { say: 'Can the lights stay up through a whole song? The long one.', hold: 'power', secs: 50, thanks: 'Not a flicker. I wrote you a verse.' }] }
 };
-const HOLDS = { power: [(d) => d.pr >= 1, 'full power'], water: [(d) => d.wr >= 1, 'enough water'], doors: [() => S.doors, 'the doors open'], calm: [() => S.unrest < 40, 'unrest below 40%'], health: [() => S.sick <= S.res * 0.05, 'fewer than 1 in 20 sick'] };
+const HOLDS = { power: [(d) => d.pr >= 1, 'full power'], water: [(d) => d.wr >= 1, 'enough water'], doors: [() => S.doors, 'the doors open'], calm: [() => S.unrest < LIGHTS.calm, 'unrest below 40%'], health: [() => S.sick <= S.res * LIGHTS.well, 'fewer than 1 in 20 sick'] };
 const has = (id) => (S.gifts || []).includes(id) && !(S.taken && S.taken.folk === id), askOf = (p) => FOLK[p.id].asks[p.stage], asking = () => S.folk.find((p) => p.ask);
 function settle(p, words) { // finds them a hab, or says goodbye
   const taken = S.folk.filter((q) => q !== p).map((q) => q.k), free = Object.keys(S.rooms).filter((k) => S.rooms[k] === 'hab' && !S.fires[k] && !S.wreck[k] && !taken.includes(k) && !S.crews[k]);
@@ -450,6 +460,7 @@ function thank(p) {
   if (p.stage >= f.asks.length) { S.gifts = (S.gifts || []).concat(p.id); say(f.name + ' has given something back. ' + f.gift); } redraw();
 }
 function folkTick(d) {
+  if (asking()) S.nextAsk = Math.max(S.nextAsk, ASK.gap); else if (calmNow() && S.nextAsk > 0 && --S.nextAsk === 0) S.nextOffer = Math.max(S.nextOffer, ASK.apart);
   if (!attack() && S.res >= 12 && S.folk.length < Math.min(6, 1 + Math.floor(S.res / 25)) && --S.nextFolk <= 0) {
     S.nextFolk = 100 + Math.floor(Math.random() * 60); const ids = Object.keys(FOLK).filter((id) => !S.folk.some((p) => p.id === id) && !(S.left || []).includes(id));
     if (ids.length) { const p = { id: any(ids), k: '', stage: 0, ask: false, wait: 25, held: 0, missed: 0, ill: 0 }; S.folk.push(p); settle(p, FOLK[p.id].name + ', ' + FOLK[p.id].job + ', has moved in,'); }
@@ -463,11 +474,16 @@ function folkTick(d) {
     if (S.outbreak && S.outbreak.floors.includes(fl)) { if (!p.ill && S.outbreak.t > 15 && Math.random() < 0.03) { p.ill = 60; say(f.name + ' has caught the fever. An infirmary or medicine will help.'); redraw(); } }
     if (p.ill > 0) { if (!S.outbreak || d.c.med * d.pr > 0.5 && Math.random() < 0.05) { p.ill = 0; say(f.name + ' is well again.'); redraw(); } else if (--p.ill === 0) { leave(p, f.name + ' was taken to a hospital across the city and won\'t be back.'); continue; } }
     if (p.stage >= f.asks.length) continue; const a = f.asks[p.stage];
-    if (!p.ask) { if (!asking() && !attack() && !S.after && --p.wait <= 0) { p.ask = true; p.left = a.build ? 200 : 170; p.held = 0; p.base = tally(); say(f.name + ' has something to ask you, ' + where(p.k) + '.'); play('offer'); redraw(); } continue; }
+    if (!p.ask) { if (p.wait > 0) p.wait--; continue; }
     if (a.hold) p.held = HOLDS[a.hold][0](d) ? p.held + 1 : 0;
     if (a.hold && p.held >= a.secs || a.build && tally()[a.build] > p.base[a.build]) { thank(p); continue; }
     if (--p.left <= 0) { p.ask = false; p.wait = 110; p.missed++; S.unrest = Math.max(S.unrest, Math.min(89, S.unrest + 5)); if (p.missed > 1) leave(p, f.name + ' gave up on this block and has moved away.'); else { say(f.name + ' stopped waiting for your help.'); redraw(); } }
   }
+}
+function nextRequest() { // whoever you have helped most usually asks next, so their story moves on
+  if (S.nextAsk > 0 || !calmNow()) return; const can = S.folk.filter((p) => !p.gone && !p.ill && p.wait <= 0 && p.stage < FOLK[p.id].asks.length); if (!can.length) return;
+  const top = Math.max(...can.map((p) => p.stage)), p = any(Math.random() < 0.9 ? can.filter((q) => q.stage === top) : can), f = FOLK[p.id];
+  p.ask = true; p.left = askOf(p).build ? 200 : 170; p.held = 0; p.base = tally(); S.nextAsk = ASK.gap + Math.floor(Math.random() * ASK.more); say(f.name + ' has something to ask you, ' + where(p.k) + '.'); play('offer'); redraw();
 }
 /* the one you know stands in their hab, turned to the window, in clothes nobody else wears */
 function dressHomes() { for (const k in roomObjs) { const r = roomObjs[k], one = r.people[1]; if (r.type !== 'hab' || !one) continue; if (r.own && !S.folk.some((p) => p.k === k)) { Object.assign(one, r.own); r.own = null; } const p = S.folk.find((q) => q.k === k); if (p) { r.own = r.own || { coat: one.coat, skin: one.skin, seed: one.seed, see: one.see, x: one.x, z: one.z, busy: one.busy, known: false }; Object.assign(one, { coat: FOLK[p.id].coat, skin: SKIN[FOLK[p.id].skin], seed: FOLK[p.id].seed, see: 0.25, x: 0.42, z: 1.3, busy: 0, known: true, on: true }); } } instDirty = true; }
@@ -903,6 +919,12 @@ function drawAlerts() {
 $('alerts').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) openTrouble(b.dataset.t); });
 
 /* ---------- HUD ---------- */
+if (/(^|\.)itch\.(zone|io)$|hwcdn\.net$/.test(location.hostname)) document.documentElement.classList.add('itch');
+/* green keeps the residents' calm and health requests within reach, and red means people stop coming or start dying */
+const LIGHTS = { calm: 40, full: 75, well: 0.05, dying: 0.12 };
+const unrestLight = () => S.unrest >= LIGHTS.full ? 'act' : S.unrest >= LIGHTS.calm ? 'watch' : 'ok';
+const sickShare = () => S.res ? S.sick / S.res : 0, sickLight = () => sickShare() > LIGHTS.dying && S.sick > 10 ? 'act' : sickShare() > LIGHTS.well && S.sick >= 1 ? 'watch' : 'ok';
+const sickPart = () => { const p = S.sick < 1 ? 0 : sickShare() * 100; return (p > LIGHTS.well * 100 ? Math.ceil(p) : Math.floor(p)) + '%'; }; // rounded away from the line, so the number never disagrees with the colour
 function drawHud() {
   const d = derived(), f = Math.floor, inc = income(d);
   const cls = (bad, warn) => bad ? ' class="bad"' : warn ? ' class="warn"' : '';
@@ -911,8 +933,8 @@ function drawHud() {
     '<span' + cls(inc < 0 && S.credits < 100, inc < 0) + '>Credits ' + (inc < 0 ? '−' : '+') + Math.abs(inc).toFixed(Math.abs(inc) < 10 ? 1 : 0) + '/s <b>' + f(S.credits).toLocaleString() + '</b></span>' +
     '<span' + cls(d.pr < 1) + '>Power <b>' + d.pUse + '/' + d.pMake + '</b></span>' +
     '<span' + cls(d.wr < 1) + '>Water <b>' + d.wUse + '/' + d.wMake + '</b></span>' +
-    '<span' + cls(S.sick > 10 && S.sick > S.res * 0.12, S.sick > 10 && S.sick > S.res * 0.06) + '>Sick <b>' + f(S.sick) + '</b></span>' +
-    '<span' + cls(S.unrest > 70, S.unrest > 40) + '>Unrest <b>' + f(S.unrest) + '%</b></span>';
+    '<span class="' + sickLight() + '">Sick <b>' + f(S.sick) + ' <i>' + sickPart() + '</i></b></span>' +
+    '<span class="' + unrestLight() + '">Unrest <b>' + f(S.unrest) + '%</b></span>';
   const face = ((S.turn % 4) + 4) % 4;
   $('faceName').textContent = FACES[face].toUpperCase();
   floorLabel();
@@ -1004,7 +1026,7 @@ const STEPS = [
   { say: 'Tap any room you have built to look inside.', done: () => visit && sel && !!S.rooms[key(sel.face, sel.floor, sel.col)] && zoom > 0.9 },
   { say: 'Raiders come once 20 people live here. Shut doors keep them out while they last. Try it: press <b>LOCK DOWN</b>.', hint: ['#doors'], done: () => !S.doors },
   { say: 'While the doors are shut nobody moves in and shops get no deliveries, so open them again.', hint: ['#doors'], done: () => S.doors },
-  { say: 'Fill 5 bays on a floor to open the next. Keep an eye on <b>unrest</b>: security posts, power and water calm it. Press <b>?</b> or the numbers at the top to see why it moves.', hint: ['#help'], end: true }
+  { say: 'Fill 5 bays on a floor to open the next. Keep <b>Sick</b> and <b>Unrest</b> green. Security posts, power, water and healthy people keep a block calm. Press <b>?</b> or the numbers at the top to see why it moves.', hint: ['#help'], end: true }
 ];
 const TIPS = {
   raid: { on: () => S.raid > 0, say: 'Raiders steal credits and wreck rooms if they find the doors open. Press <b>LOCK DOWN</b>, and open up again once they leave.' },
@@ -1072,9 +1094,10 @@ function helpLive() {
   const d = derived(), c = d.c, parts = [...unrestParts(d), ...troubleParts()].filter((p) => Math.abs(p[1]) >= 0.005).sort((a, b) => b[1] - a[1]), sum = parts.reduce((n, p) => n + p[1], 0), one = (n) => Math.abs(n).toFixed(2), many = (n, a, b) => n + ' ' + (n === 1 ? a : b);
   const ill = S.res * TUNE.fallSick * (d.wr < 1 ? 3 : 1), heal = S.sick * TUNE.recover, cure = c.med * TUNE.cure * d.pr, posts = c.sec * guardReach();
   const row = (t, text) => '<h3>' + t + '</h3><p>' + text + '</p>';
-  return '<h3>Unrest ' + Math.floor(S.unrest) + '%, ' + (S.unrest <= 0 && sum <= 0 ? 'calm' : Math.abs(sum) < 0.02 ? 'steady' : (sum > 0 ? 'rising' : 'falling') + ' ' + one(sum) + ' a second') + '</h3><ul>' + parts.map((p) => '<li class="' + (p[1] > 0 ? 'up' : 'down') + '"><span>' + p[0] + '</span><b>' + (p[1] > 0 ? '+' : '−') + one(p[1]) + '</b></li>').join('') + '</ul><p>At 75% nobody new moves in. At 90% there is a riot: one in ten residents leaves, and 15% of your credits are looted.</p>' +
+  const cared1 = TUNE.cure * (has('imre') ? 1.2 : 1) / TUNE.fallSick, cared = Math.floor(cared1 * c.med * d.pr); // how many people the infirmaries can look after
+  return '<h3>Unrest ' + Math.floor(S.unrest) + '%, ' + (S.unrest <= 0 && sum <= 0 ? 'calm' : Math.abs(sum) < 0.02 ? 'steady' : (sum > 0 ? 'rising' : 'falling') + ' ' + one(sum) + ' a second') + '</h3><ul>' + parts.map((p) => '<li class="' + (p[1] > 0 ? 'up' : 'down') + '"><span>' + p[0] + '</span><b>' + (p[1] > 0 ? '+' : '−') + one(p[1]) + '</b></li>').join('') + '</ul><p>Unrest is green under 40%, and 0% is best. From 40% it is yellow. From 75% it is red and nobody new moves in. At 90% there is a riot: one in ten residents leaves, and 15% of your credits are looted.</p>' +
     row('Security', (c.sec ? many(c.sec, 'post watches', 'posts watch') + ' ' + Math.min(posts, S.res) + ' of ' + S.res + ' residents.' + (posts < S.res ? ' Another would calm things further.' : ' Another would only help as you grow, and in raids and fires.') : 'You have no security post.') + ' Each covers ' + guardReach() + ' people, adds a fire crew, and cuts what raiders take by a fifth. If raiders get in, each post holds off one break-in within two floors on its side.') +
-    row('Health: ' + Math.floor(S.sick) + ' sick', 'About ' + one(ill) + ' people fall sick a second, and ' + one(heal + cure) + ' get better. Each infirmary treats ' + TUNE.cure + ' a second and speeds up the end of a fever. When more than 12% of the block is sick, people die.') +
+    row('Health: ' + Math.floor(S.sick) + ' sick, ' + sickPart(), 'Up to 5% is green, more is yellow, and over 12% is red, when people die. Sick people also raise unrest, so an infirmary can calm a block that security can\'t. ' + (c.med ? many(c.med, 'infirmary keeps', 'infirmaries keep') + ' up with ' + Math.min(cared, S.res) + ' of ' + S.res + ' residents' + (cared < S.res ? ', so one more would help.' : '.') : 'You have no infirmary.') + ' Each can look after about ' + Math.round(cared1) + ' people. About ' + one(ill) + ' people fall sick a second, and ' + one(heal + cure) + ' get better. Each infirmary treats ' + TUNE.cure + ' a second and speeds up the end of a fever.') +
     row('Power ' + d.pUse + ' of ' + d.pMake + ', water ' + d.wUse + ' of ' + d.wMake, (overload(d) ? 'You use more power than you make. The grid is ' + Math.floor(S.strain) + '% strained and trips at 100%, so build a generator. ' : 'Use more power than you make for about a minute and the grid trips. ') + 'Too little power also slows every room, and too little water makes three times as many people sick. Both raise unrest.') +
     row('Crews' + (crewKeys().length ? ': ' + crewKeys().length + ' trading' : ''), 'Once ' + CREWS.from + ' people live here, crews ask to trade out of a hab. They pay up front and every second, but some deals go bad. Pay the debt, or unrest jumps by ' + DEAL.fight + ' and raiders come to collect. After ' + CREWS.bad + ' bad deals, or if they are caught selling to kids, they pay nothing and anger the whole block. Send security, or call the Assize from outside.') +
     row('How a block is lost', 'Three riots within four minutes, running out of credits after two bailouts from the city, or everyone leaving once 20 people have lived here. You always get a warning first.') +
