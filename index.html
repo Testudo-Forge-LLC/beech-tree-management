@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beech Tree Management</title>
+<meta name="claude:search" content="Beech Tree Management is a 3D browser game where you run a 200-floor megablock tower at night in the rain. You turn the tower to see its four faces, climb floors, build hab units, generators, water recyclers, shops, security posts and infirmaries, and lock the blast doors when raiders come. A dystopian cyberpunk tower management sim, in the style of vault and tower builders.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* one-screen game: status bar on top, 3D view fills the middle, controls at the bottom */
+  --bg:#07090d; --panel:#0d1118; --line:#2a3442; --text:#d8e2ea; --dim:#93a4b4;
+  --amber:#ffb347; --cyan:#5fe3ff; --red:#ff5a4d; --green:#7dffa6;
+  --display:'Chakra Petch','Arial Narrow',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+  color-scheme:dark;
+}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:var(--mono);font-size:13px}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;cursor:pointer;min-height:44px;background:#161c26;border:1px solid var(--line);border-radius:4px;padding:0 12px}
+button:hover{border-color:var(--cyan)}
+button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#app{height:100%;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{margin:0;font-family:var(--display);font-size:20px;font-weight:700;letter-spacing:2px;color:var(--amber);white-space:nowrap}
+#stats{display:flex;flex-wrap:wrap;gap:4px 12px;font-variant-numeric:tabular-nums}
+#stats span{white-space:nowrap;color:var(--dim)}
+#stats b{color:var(--text);font-weight:600}
+#stats .bad b{color:var(--red)}
+#stats .warn b{color:var(--amber)}
+#newgame{margin-left:auto;min-height:32px;font-size:12px}
+#view{flex:1;min-height:0;position:relative;overflow:hidden;background:#0b0d12}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#log{position:absolute;left:10px;top:8px;right:10px;max-width:420px;display:flex;flex-direction:column;gap:2px;pointer-events:none;font-size:12px;text-shadow:0 1px 2px #000}
+#log div{color:var(--dim)}
+#log div:first-child{color:var(--text)}
+#banner{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);padding:10px 16px;background:rgba(60,8,6,.88);border:1px solid var(--red);color:#ffd9d4;font-family:var(--display);font-weight:700;letter-spacing:1px;text-align:center;pointer-events:none}
+#nogl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--dim)}
+#sheet{position:absolute;left:0;right:0;bottom:0;background:rgba(13,17,24,.96);border-top:1px solid var(--cyan);padding:10px 12px;display:flex;flex-direction:column;gap:8px;max-height:70%;overflow:auto}
+#sheet[hidden],#banner[hidden],#nogl[hidden]{display:none}
+.sh-head{display:flex;align-items:center;gap:10px}
+.sh-head strong{font-family:var(--display);font-size:15px;letter-spacing:1px;color:var(--cyan)}
+.sh-head button{margin-left:auto;min-height:36px}
+#sheet p{margin:0;color:var(--dim);line-height:1.45}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.opts button{text-align:left;padding:6px 10px;display:flex;flex-direction:column;gap:2px;line-height:1.3}
+.opts button b{font-family:var(--display);letter-spacing:.5px}
+.opts button small{color:var(--dim);font-size:11px}
+footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}
+.grp .lbl{min-width:104px;text-align:center;font-family:var(--display);font-weight:700;letter-spacing:1px}
+#doors{margin-left:auto;font-family:var(--display);font-weight:700;letter-spacing:1px;background:#5a120d;border-color:var(--red);color:#ffe3df;min-width:150px}
+#doors.locked{background:#0f2a1a;border-color:var(--green);color:#d6ffe4}
+@media (max-width:520px){.grp{flex:1}.grp button{flex:1}#doors{flex:1 1 100%;margin-left:0}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>BEECH TREE</h1>
+    <div id="stats"></div>
+    <button id="newgame" type="button">New game</button>
+  </header>
+  <div id="view">
+    <canvas id="c"></canvas>
+    <div id="log" aria-live="polite"></div>
+    <div id="banner" hidden></div>
+    <div id="nogl" hidden>This game needs WebGL, which this browser or device did not provide. Try another browser.</div>
+    <div id="sheet" hidden></div>
+  </div>
+  <footer>
+    <div class="grp">
+      <button id="rotL" type="button" aria-label="Turn the block left">&lsaquo; Turn</button>
+      <div class="lbl" id="faceName">NORTH</div>
+      <button id="rotR" type="button" aria-label="Turn the block right">Turn &rsaquo;</button>
+    </div>
+    <div class="grp">
+      <button id="dn" type="button" aria-label="Go down three floors">Down</button>
+      <div class="lbl" id="floorName">FLOOR 1</div>
+      <button id="up" type="button" aria-label="Go up three floors">Up</button>
+    </div>
+    <button id="doors" type="button">LOCK DOWN</button>
+  </footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>
+'use strict';
+/* ---------- constants ---------- */
+const W = 12, D = 1.5, SW = 3, FH = 2, COLS = 4, FLOORS = 200, BASE = 3, H = FLOORS * FH;
+const YAW = 0.24, NEED = 5, SAVE_KEY = 'beechtree.v1';
+const FACES = ['North', 'East', 'South', 'West'];
+const TYPES = {
+  hab:   { name: 'Hab unit',       cost: 100, lamp: 0xffc58a, wall: '#4a3a2c', desc: 'Houses 8 residents. Uses 2 power and 2 water.' },
+  gen:   { name: 'Generator',      cost: 150, lamp: 0xffb030, wall: '#4a4024', desc: 'Makes 12 power.', sign: 'PWR' },
+  water: { name: 'Water recycler', cost: 150, lamp: 0x66e0ff, wall: '#1f3f4a', desc: 'Makes 12 water. Uses 2 power.', sign: 'H2O' },
+  shop:  { name: 'Shop',           cost: 120, lamp: 0xff5fb0, wall: '#47243a', desc: 'Earns credits from residents. Uses 1 power. Earns half during lockdown.', sign: 'NOODLES' },
+  sec:   { name: 'Security post',  cost: 200, lamp: 0x7f9bff, wall: '#262c4a', desc: 'Calms unrest and blunts raids. Uses 1 power.', sign: 'SEC' },
+  med:   { name: 'Infirmary',      cost: 500, lamp: 0xbfffe0, wall: '#3d4a46', desc: 'Treats the sick, slowly. Uses 3 power. Each new one costs 4 times the last.', sign: 'CLINIC' }
+};
+const ORDER = ['hab', 'gen', 'water', 'shop', 'sec', 'med'];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const $ = (id) => document.getElementById(id);
+
+/* ---------- game state ---------- */
+function freshState() {
+  return {
+    credits: 600, res: 6, sick: 0, unrest: 10, doors: true, turn: 0, floor: 1,
+    nextRaid: 75, raid: 0, log: ['Tap an empty bay to build. Drag to turn the block and climb floors.'],
+    rooms: { '0_1_0': 'hab', '0_1_1': 'gen', '0_1_2': 'water', '1_1_1': 'med' }
+  };
+}
+let S = freshState();
+const key = (f, fl, c) => f + '_' + fl + '_' + c;
+function tally() {
+  const t = { hab: 0, gen: 0, water: 0, shop: 0, sec: 0, med: 0 };
+  for (const k in S.rooms) t[S.rooms[k]]++;
+  return t;
+}
+function countFloor(fl) {
+  let n = 0;
+  for (const k in S.rooms) if (+k.split('_')[1] === fl) n++;
+  return n;
+}
+const unlocked = (fl) => fl === 1 || countFloor(fl - 1) >= NEED;
+function costOf(type, fl) {
+  const base = type === 'med' ? 500 * Math.pow(4, tally().med) : TYPES[type].cost;
+  return Math.round(base * (1 + 0.05 * (fl - 1)));
+}
+function say(msg) { S.log.unshift(msg); S.log.length = Math.min(S.log.length, 4); drawLog(); }
+
+/* ---------- simulation: one tick a second ---------- */
+function derived() {
+  const c = tally();
+  const pUse = c.hab * 2 + c.water * 2 + c.shop + c.med * 3 + c.sec, pMake = c.gen * 12;
+  const wUse = c.hab * 2, wMake = c.water * 12;
+  return { c, pUse, pMake, wUse, wMake, cap: c.hab * 8,
+    pr: pUse ? Math.min(1, pMake / pUse) : 1, wr: wUse ? Math.min(1, wMake / wUse) : 1 };
+}
+function tick() {
+  const d = derived(), c = d.c;
+  if (S.doors && S.res < d.cap && S.unrest < 75 && Math.random() < 0.5) S.res++;
+  if (S.res > d.cap) S.res = d.cap;
+  S.credits += S.res * 0.15 * d.pr;
+  if (c.shop) S.credits += c.shop * 2.5 * Math.min(1, S.res / (c.shop * 10)) * (S.doors ? 1 : 0.5) * d.pr;
+  S.sick = Math.min(S.res, S.sick + S.res * 0.004 * (d.wr < 1 ? 3 : 1));
+  S.sick = Math.max(0, S.sick - c.med * 0.35 * d.pr);
+  if (S.sick > 30 && Math.random() < Math.min(0.5, S.sick / 200)) {
+    S.res--; S.sick--;
+    if (Math.random() < 0.2) say('A resident died waiting for the infirmary.');
+  }
+  let du = -0.25 - c.sec * 0.3 + (1 - d.pr) * 1.2 + (1 - d.wr) * 1.0 + (S.doors ? 0 : 0.4);
+  if (S.res) du += (S.sick / Math.max(10, S.res)) * 1.5;
+  S.unrest = clamp(S.unrest + du, 0, 100);
+  if (S.unrest >= 90) {
+    const lost = Math.round(S.credits * 0.15), gone = Math.ceil(S.res * 0.1);
+    S.credits -= lost; S.res -= gone; S.sick = Math.min(S.sick, S.res); S.unrest = 60;
+    say('Riot. ' + gone + ' residents fled and ' + lost + ' credits were looted.');
+  }
+  if (S.raid > 0) {
+    S.raid--;
+    if (S.raid === 0) {
+      if (S.doors) {
+        const lost = Math.max(50, Math.round(S.credits * 0.2 * Math.pow(0.7, c.sec)));
+        S.credits = Math.max(0, S.credits - lost); S.unrest = clamp(S.unrest + 15, 0, 100);
+        say('Raiders walked in through the open doors and took ' + lost + ' credits.');
+      } else say('Raiders hit the sealed doors and left. You can open up again.');
+      S.nextRaid = 60 + Math.floor(Math.random() * 60);
+    }
+  } else if (S.res >= 20 && --S.nextRaid <= 0) {
+    S.raid = 15; say('Raiders are heading for the block. Lock the doors.');
+  }
+  drawHud(); syncRoomPeople();
+  if (sel) refreshSheet();
+  save();
+}
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* saving is optional */ } }
+
+/* ---------- HUD ---------- */
+function drawHud() {
+  const d = derived(), f = Math.floor;
+  const cls = (bad, warn) => bad ? ' class="bad"' : warn ? ' class="warn"' : '';
+  $('stats').innerHTML =
+    '<span' + cls(false, S.res >= d.cap && d.cap > 0) + '>Residents <b>' + S.res + '/' + d.cap + '</b></span>' +
+    '<span>Credits <b>' + f(S.credits).toLocaleString() + '</b></span>' +
+    '<span' + cls(d.pr < 1) + '>Power <b>' + d.pUse + '/' + d.pMake + '</b></span>' +
+    '<span' + cls(d.wr < 1) + '>Water <b>' + d.wUse + '/' + d.wMake + '</b></span>' +
+    '<span' + cls(S.sick > 30, S.sick > 10) + '>Sick <b>' + f(S.sick) + '</b></span>' +
+    '<span' + cls(S.unrest > 70, S.unrest > 40) + '>Unrest <b>' + f(S.unrest) + '%</b></span>';
+  const face = ((S.turn % 4) + 4) % 4;
+  $('faceName').textContent = FACES[face].toUpperCase();
+  $('floorName').textContent = 'FLOOR ' + Math.round(floorT);
+  const b = $('doors');
+  b.textContent = S.doors ? 'LOCK DOWN' : 'OPEN DOORS';
+  b.classList.toggle('locked', !S.doors);
+  const bn = $('banner');
+  if (S.raid > 0) { bn.hidden = false; bn.textContent = 'RAIDERS INBOUND · ' + S.raid + 's · ' + (S.doors ? 'LOCK THE DOORS' : 'DOORS SEALED'); }
+  else bn.hidden = true;
+}
+function drawLog() { $('log').innerHTML = S.log.map((l) => '<div>' + l + '</div>').join(''); }
+
+/* ---------- build sheet ---------- */
+let sel = null;
+function drawSheet() {
+  const sh = $('sheet');
+  if (!sel) { sh.hidden = true; return; }
+  const k = key(sel.face, sel.floor, sel.col), t = S.rooms[k];
+  let h = '<div class="sh-head"><strong>' + FACES[sel.face].toUpperCase() + ' FACE · FLOOR ' + sel.floor + ' · BAY ' + (sel.col + 1) +
+    '</strong><button type="button" data-act="close">Close</button></div>';
+  if (t) {
+    const refund = Math.round(TYPES[t].cost * 0.4);
+    h += '<p><b style="color:var(--text)">' + TYPES[t].name + '.</b> ' + TYPES[t].desc + '</p>' +
+      '<div class="opts"><button type="button" data-act="demo"><b>Demolish</b><small>Refund ' + refund + ' credits</small></button></div>';
+  } else if (!unlocked(sel.floor)) {
+    h += '<p>Floor ' + sel.floor + ' is sealed. Fill ' + NEED + ' bays on floor ' + (sel.floor - 1) + ' first. It has ' + countFloor(sel.floor - 1) + ' so far.</p>';
+  } else {
+    h += '<div class="opts">' + ORDER.map((ty) => {
+      const c = costOf(ty, sel.floor);
+      return '<button type="button" data-build="' + ty + '"' + (c > S.credits ? ' disabled' : '') + '><b>' + TYPES[ty].name + ' · ' + c.toLocaleString() +
+        '</b><small>' + TYPES[ty].desc + '</small></button>';
+    }).join('') + '</div>';
+  }
+  sh.innerHTML = h; sh.hidden = false;
+}
+$('sheet').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b || !sel) return;
+  const k = key(sel.face, sel.floor, sel.col);
+  if (b.dataset.act === 'close') { select(null); return; }
+  if (b.dataset.act === 'demo' && S.rooms[k]) {
+    S.credits += Math.round(TYPES[S.rooms[k]].cost * 0.4);
+    say(TYPES[S.rooms[k]].name + ' demolished on floor ' + sel.floor + '.');
+    delete S.rooms[k]; removeRoom(k);
+  }
+  if (b.dataset.build) {
+    const ty = b.dataset.build, c = costOf(ty, sel.floor);
+    if (c > S.credits || S.rooms[k] || !unlocked(sel.floor)) return;
+    S.credits -= c; S.rooms[k] = ty; addRoom(k, ty);
+    say(TYPES[ty].name + ' built on floor ' + sel.floor + ', ' + FACES[sel.face].toLowerCase() + ' face.');
+    if (countFloor(sel.floor) === NEED && sel.floor < FLOORS) say('Floor ' + (sel.floor + 1) + ' is now open for building.');
+  }
+  drawHud(); syncRoomPeople(); drawSheet(); save();
+});
+function refreshSheet() {
+  if (!sel) return;
+  document.querySelectorAll('#sheet [data-build]').forEach((b) => { b.disabled = costOf(b.dataset.build, sel.floor) > S.credits; });
+}
+function select(s) { sel = s; drawSheet(); placeSelBox(); }
+
+/* ---------- 3D scene ---------- */
+let renderer, scene, cam, composer = null, dist = 30, pxPerFloor = 40;
+let ang = YAW, angT = YAW, floorNow = 1, floorT = 1;
+const faceGroups = [], roomObjs = {}, doorPanels = [];
+let selBox, pickBox, beaconMat, doorLampMat, rain, rainPos;
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+function canvasTex(w, h, draw) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  draw(cv.getContext('2d'), w, h);
+  return new THREE.CanvasTexture(cv);
+}
+function concreteTex() {
+  const t = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#5b5956'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 5000; i++) {
+      const v = 60 + Math.random() * 60 | 0;
+      g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v - 4) + ',0.35)';
+      g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2);
+    }
+    for (let i = 0; i < 40; i++) {
+      const x = Math.random() * w, len = 30 + Math.random() * 180, gr = g.createLinearGradient(0, 0, 0, len);
+      gr.addColorStop(0, 'rgba(15,14,13,0.5)'); gr.addColorStop(1, 'rgba(15,14,13,0)');
+      g.fillStyle = gr; g.fillRect(x, Math.random() * 60, 2 + Math.random() * 5, len);
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function wallTex(type) {
+  const T = TYPES[type], lamp = '#' + T.lamp.toString(16).padStart(6, '0');
+  return canvasTex(256, 160, (g, w, h) => {
+    g.fillStyle = T.wall; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2;
+    if (type === 'med') { for (let x = 0; x < w; x += 16) for (let y = 0; y < h; y += 16) g.strokeRect(x, y, 16, 16); }
+    else for (let x = 32; x < w; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+    if (type === 'hab') {
+      g.fillStyle = '#ffcf8f'; g.fillRect(150, 40, 60, 46);
+      g.fillStyle = 'rgba(40,25,10,0.75)'; for (let y = 42; y < 86; y += 6) g.fillRect(150, y, 60, 3);
+      g.fillStyle = '#7a2e2a'; g.fillRect(40, 44, 34, 46); g.fillStyle = '#c9b58a'; g.fillRect(46, 52, 22, 6);
+    }
+    if (type === 'gen') { for (let x = -20; x < w; x += 28) { g.fillStyle = '#d19a1c'; g.beginPath(); g.moveTo(x, h); g.lineTo(x + 14, h); g.lineTo(x + 34, h - 22); g.lineTo(x + 20, h - 22); g.fill(); } }
+    if (type === 'water') { g.fillStyle = '#16313a'; g.fillRect(0, 50, w, 12); g.fillRect(0, 96, w, 8); g.fillStyle = '#3c8ea6'; g.fillRect(0, 52, w, 3); }
+    if (type === 'shop') {
+      const cols = ['#ff5fb0', '#5fe3ff', '#ffb347', '#7dffa6'];
+      for (let y = 50; y < 120; y += 30) { g.fillStyle = '#1c0f18'; g.fillRect(16, y + 16, w - 32, 4);
+        for (let x = 22; x < w - 30; x += 14) { g.fillStyle = cols[(x + y) % 4]; g.globalAlpha = 0.75; g.fillRect(x, y + 4, 8, 12); g.globalAlpha = 1; } }
+    }
+    if (type === 'sec') { for (let i = 0; i < 8; i++) { g.fillStyle = i % 3 ? '#3fb7d6' : '#d6503f'; g.globalAlpha = 0.8; g.fillRect(30 + (i % 4) * 50, 44 + (i > 3 ? 34 : 0), 40, 26); g.globalAlpha = 1; } }
+    if (type === 'med') { g.fillStyle = '#3df59a'; g.fillRect(118, 40, 20, 56); g.fillRect(100, 58, 56, 20); }
+    for (let i = 0; i < 900; i++) { g.fillStyle = 'rgba(0,0,0,' + (Math.random() * 0.25) + ')'; g.fillRect(Math.random() * w, Math.random() * h, 2, 2 + Math.random() * 6); }
+    let gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, lamp); gr.addColorStop(0.5, 'rgba(0,0,0,0)');
+    g.globalAlpha = 0.42; g.fillStyle = gr; g.fillRect(0, 0, w, h); g.globalAlpha = 1;
+    gr = g.createLinearGradient(0, h * 0.45, 0, h);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.5)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  });
+}
+function signTex(text, color) {
+  return canvasTex(256, 64, (g, w, h) => {
+    g.font = '700 40px "Chakra Petch", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = color; g.shadowBlur = 14; g.fillStyle = color; g.fillText(text, w / 2, h / 2 + 2);
+    g.shadowBlur = 0; g.fillStyle = '#ffffff'; g.globalAlpha = 0.7; g.fillText(text, w / 2, h / 2 + 2);
+  });
+}
+function windowsTex() {
+  const t = canvasTex(64, 256, (g, w, h) => {
+    g.fillStyle = '#07080b'; g.fillRect(0, 0, w, h);
+    for (let y = 2; y < h; y += 6) for (let x = 2; x < w; x += 6) {
+      const r = Math.random(); if (r > 0.2) continue;
+      g.fillStyle = r < 0.12 ? '#7a5a2a' : r < 0.17 ? '#2c5f6e' : '#6e2c50'; g.fillRect(x, y, 3, 3);
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function skyTex() {
+  return canvasTex(8, 256, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#04060a'); gr.addColorStop(0.55, '#120f16'); gr.addColorStop(0.8, '#2a1811'); gr.addColorStop(1, '#3a2013');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  });
+}
+
+const initGeo = {};
+const mats = {};
+function lam(color, glow) {
+  const k = 'l' + color + '_' + (glow || 0);
+  if (!mats[k]) { const c = new THREE.Color(color); mats[k] = new THREE.MeshLambertMaterial({ color: c, emissive: c.clone().multiplyScalar(glow || 0.12) }); }
+  return mats[k];
+}
+function bas(color) { const k = 'b' + color; if (!mats[k]) mats[k] = new THREE.MeshBasicMaterial({ color }); return mats[k]; }
+function tint(hex, f) { return new THREE.Color(hex).multiplyScalar(f).getHex(); }
+function bx(parent, w, h, d, mat, x, y, z) {
+  const m = new THREE.Mesh(initGeo.box, mat); m.scale.set(w, h, d); m.position.set(x, y, z); parent.add(m); return m;
+}
+
+function initScene() {
+  ray = new THREE.Raycaster(); mouse = new THREE.Vector2();
+  const cv = $('c');
+  try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); }
+  catch (e) { $('nogl').hidden = false; return false; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  scene = new THREE.Scene();
+  scene.background = skyTex();
+  scene.fog = new THREE.Fog(0x120f16, 30, 420);
+  cam = new THREE.PerspectiveCamera(35, 1, 0.5, 1200);
+  scene.add(cam);
+  scene.add(new THREE.HemisphereLight(0x8fa6c8, 0x2a1c14, 0.8));
+  const key = new THREE.DirectionalLight(0xffd0a0, 0.8); key.position.set(-6, 9, 4); cam.add(key); cam.add(key.target); key.target.position.set(0, 0, -10);
+
+  initGeo.box = new THREE.BoxGeometry(1, 1, 1);
+  initGeo.cyl = new THREE.CylinderGeometry(0.38, 0.38, 1.3, 14);
+  initGeo.head = new THREE.SphereGeometry(0.085, 10, 8);
+  initGeo.plane = new THREE.PlaneGeometry(1, 1);
+
+  const ctex = concreteTex();
+  const concrete = new THREE.MeshLambertMaterial({ map: ctex, color: 0x9a968f });
+  const ctex2 = ctex.clone(); ctex2.needsUpdate = true; ctex2.repeat.set(1, 60);
+  const concreteTall = new THREE.MeshLambertMaterial({ map: ctex2, color: 0x7d7a75 });
+  const coreMat = new THREE.MeshLambertMaterial({ color: 0x15161a });
+
+  // tower shell: dark core, a slab for every floor, fins between bays, corner pillars
+  bx(scene, W, H, W, coreMat, 0, BASE + H / 2, 0);
+  const slabs = new THREE.InstancedMesh(initGeo.box, concrete, FLOORS + 1), m4 = new THREE.Matrix4();
+  for (let i = 0; i <= FLOORS; i++) { m4.makeScale(W + 2 * D, 0.16, W + 2 * D); m4.setPosition(0, BASE + i * FH, 0); slabs.setMatrixAt(i, m4); }
+  scene.add(slabs);
+  beaconMat = new THREE.MeshBasicMaterial({ color: 0x35d6ff });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    bx(scene, D, H, D, concreteTall, sx * (W / 2 + D / 2), BASE + H / 2, sz * (W / 2 + D / 2));
+    bx(scene, 0.06, H, 0.06, beaconMat, sx * (W / 2 + D + 0.06), BASE + H / 2, sz * (W / 2 + D + 0.06));
+  }
+  // plinth with blast doors
+  const P = W + 2 * D + 1.2;
+  bx(scene, P, BASE, P, concreteTall, 0, BASE / 2, 0);
+  const doorTex = canvasTex(64, 64, (g) => { g.fillStyle = '#2b2e33'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#c9951c';
+    for (let x = -64; x < 64; x += 20) { g.beginPath(); g.moveTo(x, 64); g.lineTo(x + 10, 64); g.lineTo(x + 74, 0); g.lineTo(x + 64, 0); g.fill(); }
+    g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(0, 0, 64, 64); });
+  const doorMat = new THREE.MeshLambertMaterial({ map: doorTex });
+  doorLampMat = new THREE.MeshBasicMaterial({ color: 0x4dff8a });
+  for (let f = 0; f < 4; f++) {
+    const fg = new THREE.Group(); fg.rotation.y = f * Math.PI / 2; scene.add(fg); faceGroups.push(fg);
+    for (let c = 0; c <= COLS; c++) bx(fg, 0.16, H, D, concreteTall, (c - 2) * SW, BASE + H / 2, W / 2 + D / 2);
+    const z0 = P / 2;
+    bx(fg, 3.4, 2.4, 0.05, bas(0xa85c1c), 0, 1.2, z0 + 0.01);
+    for (const s of [-1, 1]) { const p = bx(fg, 1.75, 2.4, 0.14, doorMat, s * 2.4, 1.2, z0 + 0.1); p.userData.s = s; doorPanels.push(p); }
+    bx(fg, 3.6, 0.12, 0.1, doorLampMat, 0, 2.6, z0 + 0.08);
+  }
+  // ground, street glow, far megablocks
+  const ground = new THREE.Mesh(initGeo.plane, new THREE.MeshLambertMaterial({ color: 0x0b0c10 }));
+  ground.scale.set(3000, 3000, 1); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+  for (let i = 0; i < 10; i++) { const s = bx(scene, 500, 0.05, 0.5, bas(0x3d2610), 0, 0.03, 0); s.rotation.y = i * Math.PI / 10 + 0.2; s.position.set(Math.cos(i) * 40, 0.03, Math.sin(i * 2) * 60); }
+  const wt = windowsTex();
+  for (let i = 0; i < 46; i++) {
+    const a = Math.random() * Math.PI * 2, r = 110 + Math.random() * 300, bw = 18 + Math.random() * 40, bh = 60 + Math.random() * 420;
+    const t = wt.clone(); t.needsUpdate = true; t.repeat.set(Math.max(1, bw / 16), Math.max(1, bh / 64));
+    bx(scene, bw, bh, bw, new THREE.MeshBasicMaterial({ map: t, color: 0xb0b6c4 }), Math.cos(a) * r, bh / 2, Math.sin(a) * r);
+  }
+  // rain
+  const N = 1400; rainPos = new Float32Array(N * 6);
+  for (let i = 0; i < N; i++) { const x = (Math.random() - 0.5) * 90, y = Math.random() * 70, z = (Math.random() - 0.5) * 90;
+    rainPos.set([x, y, z, x + 0.12, y - 1.1, z], i * 6); }
+  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0x9fb4cc, transparent: true, opacity: 0.28 }));
+  rain.frustumCulled = false; scene.add(rain);
+  // selection outline and tap target
+  selBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(SW - 0.1, FH - 0.1, D)), new THREE.LineBasicMaterial({ color: 0xffd27a }));
+  selBox.visible = false; scene.add(selBox);
+  pickBox = new THREE.Mesh(new THREE.BoxGeometry(W + 2 * D, H, W + 2 * D)); pickBox.position.set(0, BASE + H / 2, 0); pickBox.updateMatrixWorld();
+
+  if (THREE.EffectComposer && THREE.UnrealBloomPass && THREE.RenderPass) {
+    try {
+      composer = new THREE.EffectComposer(renderer);
+      composer.addPass(new THREE.RenderPass(scene, cam));
+      composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.85, 0.55, 0.6));
+    } catch (e) { composer = null; }
+  }
+  return true;
+}
+
+/* ---------- rooms ---------- */
+const roomMats = {};
+function matsFor(type) {
+  if (roomMats[type]) return roomMats[type];
+  const T = TYPES[type];
+  const m = {
+    wall: new THREE.MeshBasicMaterial({ map: wallTex(type) }),
+    floor: bas(tint(T.lamp, 0.24)), ceil: bas(tint(T.lamp, 0.14)), side: bas(tint(T.lamp, 0.32)), lamp: bas(T.lamp)
+  };
+  if (T.sign) m.sign = new THREE.MeshBasicMaterial({ map: signTex(T.sign, '#' + T.lamp.toString(16).padStart(6, '0')), transparent: true, depthWrite: false });
+  return (roomMats[type] = m);
+}
+function person(g, x, z, coat, skin) {
+  const p = new THREE.Group(); p.position.set(x, 0.03, z);
+  bx(p, 0.17, 0.5, 0.12, lam(coat, 0.25), 0, 0.25, 0);
+  const hd = new THREE.Mesh(initGeo.head, lam(skin, 0.3)); hd.position.y = 0.6; p.add(hd);
+  g.add(p); return p;
+}
+function addRoom(k, type) {
+  removeRoom(k);
+  const [f, fl, c] = k.split('_').map(Number), M = matsFor(type), T = TYPES[type];
+  const iw = SW - 0.16, ih = FH - 0.16;
+  const g = new THREE.Group(); g.position.set((c - 1.5) * SW, BASE + (fl - 1) * FH + 0.08, W / 2);
+  const back = new THREE.Mesh(initGeo.plane, M.wall); back.scale.set(iw, ih, 1); back.position.set(0, ih / 2, 0.02); g.add(back);
+  bx(g, iw, 0.02, D - 0.04, M.floor, 0, 0.01, D / 2);
+  bx(g, iw, 0.02, D - 0.04, M.ceil, 0, ih - 0.01, D / 2);
+  bx(g, 0.02, ih, D - 0.04, M.side, -iw / 2 + 0.01, ih / 2, D / 2);
+  bx(g, 0.02, ih, D - 0.04, M.side, iw / 2 - 0.01, ih / 2, D / 2);
+  bx(g, 1.3, 0.04, 0.12, M.lamp, 0, ih - 0.05, D * 0.5);
+  if (M.sign) { const s = new THREE.Mesh(initGeo.plane, M.sign); s.scale.set(1.25, 0.31, 1); s.position.set(-iw / 2 + 0.72, ih - 0.26, D - 0.03); g.add(s); }
+  const people = [];
+  const dk = 0x2a2622, steel = 0x4a5058;
+  if (type === 'hab') {
+    for (const y of [0.32, 0.92]) { bx(g, 0.95, 0.07, 0.5, lam(dk), -0.85, y, 0.35); bx(g, 0.9, 0.09, 0.46, lam(0x6d6a5c), -0.85, y + 0.08, 0.35); }
+    for (const x of [-1.3, -0.4]) bx(g, 0.05, 1.2, 0.05, lam(dk), x, 0.6, 0.58);
+    bx(g, 0.5, 0.36, 0.36, lam(0x3b3229), 0.85, 0.18, 0.4); bx(g, 0.2, 0.14, 0.03, bas(0x7fd6ff), 0.85, 0.46, 0.4);
+    people.push(person(g, 0.1, 0.8, 0x33485e, 0xc79a78), person(g, 0.9, 1.05, 0x5b3a34, 0x8f6a52));
+    people.forEach((p, i) => { p.userData = { dir: i ? -1 : 1, sp: 0.25 + Math.random() * 0.2, min: -0.2, max: 1.2 }; });
+  }
+  if (type === 'gen') {
+    bx(g, 1.2, 1.15, 0.8, lam(steel), -0.45, 0.58, 0.5);
+    bx(g, 1.22, 0.05, 0.82, bas(0xffb030), -0.45, 0.85, 0.5); bx(g, 1.22, 0.05, 0.82, bas(0xffb030), -0.45, 0.35, 0.5);
+    bx(g, 0.42, 0.8, 0.3, lam(0x2f3338), 0.9, 0.4, 0.3); bx(g, 0.26, 0.12, 0.02, bas(0x7dffa6), 0.9, 0.62, 0.46);
+  }
+  if (type === 'water') {
+    for (const x of [-0.75, 0.2]) { const cy = new THREE.Mesh(initGeo.cyl, lam(0x2d5866, 0.2)); cy.position.set(x, 0.66, 0.55); g.add(cy); bx(g, 0.8, 0.05, 0.8, bas(0x66e0ff), x, 1.0, 0.55).scale.set(0.78, 0.05, 0.78); }
+    bx(g, 2.2, 0.09, 0.09, lam(steel), 0, 1.5, 0.3); bx(g, 0.4, 0.5, 0.3, lam(0x2f3338), 1.05, 0.25, 0.4);
+  }
+  if (type === 'shop') {
+    bx(g, 1.9, 0.5, 0.4, lam(0x2a1f26), 0.2, 0.25, 0.95); bx(g, 1.92, 0.04, 0.42, bas(0xff5fb0), 0.2, 0.52, 0.95);
+    bx(g, 0.5, 0.5, 0.3, lam(steel), -1.0, 0.25, 0.3); bx(g, 0.3, 0.3, 0.3, lam(0x8a2f2a, 0.3), -1.0, 0.65, 0.3);
+    people.push(person(g, 0.3, 0.5, 0x3a3a3a, 0xc79a78));
+  }
+  if (type === 'med') {
+    bx(g, 1.0, 0.1, 0.5, lam(steel), -0.65, 0.34, 0.65); bx(g, 0.96, 0.1, 0.46, lam(0xb9c4c0, 0.3), -0.65, 0.44, 0.65);
+    for (const x of [-1.1, -0.2]) bx(g, 0.05, 0.34, 0.4, lam(dk), x, 0.17, 0.65);
+    bx(g, 0.5, 1.25, 0.3, lam(0x55615d), 0.95, 0.63, 0.22); bx(g, 0.05, 1.3, 0.05, lam(steel), 0.1, 0.65, 0.4); bx(g, 0.12, 0.18, 0.06, bas(0xbfffe0), 0.1, 1.3, 0.4);
+    people.push(person(g, 0.5, 0.95, 0xa8b5b0, 0x8f6a52));
+  }
+  if (type === 'sec') {
+    bx(g, 1.3, 0.45, 0.5, lam(0x23262e), -0.3, 0.23, 0.75);
+    for (const x of [-0.7, -0.3, 0.1]) bx(g, 0.3, 0.2, 0.03, bas(0x5fe3ff), x, 0.6, 0.6);
+    bx(g, 0.5, 1.3, 0.3, lam(0x2b3040), 1.0, 0.65, 0.22); bx(g, 0.3, 0.04, 0.02, bas(0xff5a4d), 1.0, 1.1, 0.38);
+    people.push(person(g, -0.3, 0.35, 0x1e2430, 0xc79a78));
+  }
+  faceGroups[f].add(g);
+  roomObjs[k] = { g, f, fl, type, people };
+}
+function removeRoom(k) { const r = roomObjs[k]; if (r) { r.g.parent.remove(r.g); delete roomObjs[k]; } }
+function syncRoomPeople() {
+  const d = derived(), ratio = d.cap ? S.res / d.cap : 0;
+  for (const k in roomObjs) { const r = roomObjs[k]; if (r.type !== 'hab') continue;
+    r.people[0].visible = ratio > 0.05; r.people[1].visible = ratio > 0.55; }
+  const locked = !S.doors;
+  beaconMat.color.setHex(locked ? 0xff3b2e : 0x35d6ff);
+  doorLampMat.color.setHex(locked ? 0xff3b2e : 0x4dff8a);
+}
+function placeSelBox() {
+  if (!selBox) return;
+  if (!sel) { selBox.visible = false; return; }
+  faceGroups[sel.face].add(selBox);
+  selBox.position.set((sel.col - 1.5) * SW, BASE + (sel.floor - 0.5) * FH, W / 2 + D / 2);
+  selBox.visible = true;
+}
+
+/* ---------- view, input, loop ---------- */
+function resize() {
+  const v = $('view'), w = v.clientWidth, h = v.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false); if (composer) composer.setSize(w, h);
+  cam.aspect = w / h; cam.updateProjectionMatrix();
+  const tv = Math.tan(17.5 * Math.PI / 180), th = tv * cam.aspect;
+  dist = clamp(8.6 / th + W / 2 + D, 22, 90);
+  scene.fog.near = dist * 0.9; scene.fog.far = dist + 400;
+  pxPerFloor = h / (2 * dist * tv / FH);
+}
+let ray = null, mouse = null;
+function pick(e) {
+  const r = $('c').getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, cam);
+  const hit = ray.intersectObject(pickBox)[0];
+  if (!hit || Math.abs(hit.face.normal.y) > 0.5) { select(null); return; }
+  const n = hit.face.normal, p = hit.point;
+  let face, lx;
+  if (n.z > 0.5) { face = 0; lx = p.x; } else if (n.x > 0.5) { face = 1; lx = -p.z; }
+  else if (n.z < -0.5) { face = 2; lx = -p.x; } else { face = 3; lx = p.z; }
+  const col = Math.floor(lx / SW + 2), fl = Math.floor((p.y - BASE) / FH) + 1;
+  if (col < 0 || col >= COLS || fl < 1 || fl > FLOORS) { select(null); return; }
+  select({ face, floor: fl, col });
+}
+function turn(by) { S.turn += by; angT = S.turn * Math.PI / 2 + YAW; drawHud(); }
+function climb(by) { floorT = clamp(Math.round(floorT) + by, 1, FLOORS); S.floor = floorT; drawHud(); }
+function bindInput() {
+  const cv = $('c'); let drag = null;
+  cv.addEventListener('pointerdown', (e) => { try { cv.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+    drag = { x: e.clientX, y: e.clientY, ang: angT, fl: floorT, moved: false }; });
+  cv.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) > 8) drag.moved = true;
+    if (drag.moved) { angT = drag.ang - dx * 0.007; floorT = clamp(drag.fl + dy / pxPerFloor, 1, FLOORS); $('floorName').textContent = 'FLOOR ' + Math.round(floorT); }
+  });
+  const end = (e) => {
+    if (!drag) return;
+    if (!drag.moved) pick(e);
+    else { S.turn = Math.round((angT - YAW) / (Math.PI / 2)); angT = S.turn * Math.PI / 2 + YAW; S.floor = Math.round(floorT); drawHud(); }
+    drag = null;
+  };
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', () => { drag = null; });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); floorT = clamp(floorT - e.deltaY * 0.01, 1, FLOORS); S.floor = Math.round(floorT); drawHud(); }, { passive: false });
+  $('rotL').onclick = () => turn(-1); $('rotR').onclick = () => turn(1);
+  $('up').onclick = () => climb(3); $('dn').onclick = () => climb(-3);
+  $('doors').onclick = () => { S.doors = !S.doors; say(S.doors ? 'Blast doors open. New residents and trade can come in.' : 'Lockdown. Blast doors sealed. No arrivals, and unrest builds.'); drawHud(); syncRoomPeople(); save(); };
+  let armed = 0;
+  $('newgame').onclick = () => {
+    const b = $('newgame');
+    if (Date.now() - armed < 3000) { armed = 0; b.textContent = 'New game'; loadState(freshState()); save(); return; }
+    armed = Date.now(); b.textContent = 'Tap again to reset';
+    setTimeout(() => { if (armed && Date.now() - armed >= 3000) { armed = 0; b.textContent = 'New game'; } }, 3100);
+  };
+  window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(resize).observe($('view'));
+}
+let last = 0;
+function frame(t) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t;
+  const k = reduceMotion.matches ? 1 : 1 - Math.pow(0.001, dt);
+  ang += (angT - ang) * k; floorNow += (floorT - floorNow) * k;
+  const y = BASE + (floorNow + 0.4) * FH;
+  cam.position.set(Math.sin(ang) * dist, y + dist * 0.07, Math.cos(ang) * dist);
+  cam.lookAt(0, y, 0);
+  const cx = Math.sin(ang), cz = Math.cos(ang);
+  for (const key in roomObjs) {
+    const r = roomObjs[key], a = r.f * Math.PI / 2;
+    const vis = Math.abs(r.fl - floorNow) < 22 && (Math.sin(a) * cx + Math.cos(a) * cz) > -0.15;
+    r.g.visible = vis;
+    if (vis && r.type === 'hab' && !reduceMotion.matches) for (const p of r.people) {
+      const u = p.userData; p.position.x += u.dir * u.sp * dt;
+      if (p.position.x > u.max) u.dir = -1; if (p.position.x < u.min) u.dir = 1;
+    }
+  }
+  for (const p of doorPanels) { const tx = p.userData.s * (S.doors ? 2.4 : 0.875); p.position.x += (tx - p.position.x) * k; }
+  if (!reduceMotion.matches) {
+    for (let i = 1; i < rainPos.length; i += 3) { rainPos[i] -= 42 * dt; }
+    for (let i = 1; i < rainPos.length; i += 6) if (rainPos[i] < 0) { rainPos[i] += 70; rainPos[i + 3] += 70; }
+    rain.geometry.attributes.position.needsUpdate = true;
+  }
+  rain.position.set(cam.position.x * 0.6, cam.position.y - 35, cam.position.z * 0.6);
+  if (composer) composer.render(); else renderer.render(scene, cam);
+}
+
+/* ---------- boot ---------- */
+function loadState(data) {
+  S = Object.assign(freshState(), data || {});
+  for (const k in roomObjs) removeRoom(k);
+  for (const k in S.rooms) if (TYPES[S.rooms[k]]) addRoom(k, S.rooms[k]); else delete S.rooms[k];
+  floorT = floorNow = clamp(S.floor || 1, 1, FLOORS); angT = ang = S.turn * Math.PI / 2 + YAW;
+  select(null); drawHud(); drawLog(); syncRoomPeople();
+}
+function start(hot) {
+  if (!window.THREE || !initScene()) { $('nogl').hidden = false; return; }
+  let data = hot && hot.rooms ? hot : null;
+  if (!data) { try { data = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { data = null; } }
+  loadState(data && data.rooms ? data : null);
+  bindInput(); resize();
+  setInterval(() => { if (!document.hidden) tick(); }, 1000);
+  requestAnimationFrame(frame);
+  if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => S);
+}
+if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);
+else start((window.claude && window.claude.hot && window.claude.hot.data) || {});
+</script>
+</body>
+</html>
