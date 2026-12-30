@@ -54,9 +54,9 @@ To ship a new version, replace `index.html` and push to `main`. Keep the
 
 ## Deployment
 
-Every push to `main` publishes `index.html` to GitHub Pages through
-[`.github/workflows/pages.yml`](.github/workflows/pages.yml). Nothing else in the
-repository is copied to the site.
+GitHub Pages publishes this repository straight from the `main` branch, so every
+push to `main` updates the live game. There is no deploy workflow to maintain. The
+empty `.nojekyll` file tells Pages to serve the files as they are.
 
 ## Third-party components
 
