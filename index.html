@@ -362,7 +362,7 @@ function setDoors(open) {
 /* saved every five seconds, on every action, and when the page is hidden or closed */
 function save(leaving) {
   if (standby) return; const now = readSave(); if (now && now !== lastSave && !older(now)) { standBy(); return; }
-  try { S.no = Math.max(+S.no || 0, now ? facts(now).no : 0) + 1; S.bg = !!leaving || document.hidden; const s = JSON.stringify(S); localStorage.setItem(SAVE_KEY, s); lastSave = s; } catch (e) { /* saving is optional */ }
+  const was = S.no; try { S.no = Math.max(+S.no || 0, now ? facts(now).no : 0) + 1; S.bg = !!leaving || document.hidden; const s = JSON.stringify(S); localStorage.setItem(SAVE_KEY, s); lastSave = s; } catch (e) { S.no = was; /* saving is optional */ }
 }
 /* only one tab runs the tower. Every save has a higher number than the last, so a tower with a lower one is old: it comes from a tab still
    running a build from before the numbers, and is saved over. A newer one makes this tab stand by, and coming back to the tab loads it */
@@ -380,13 +380,14 @@ function checkTabs() { const now = readSave(); if (now && now !== lastSave && !o
 /* another tab has just saved. The tab in use takes that tower in without saving back, so two tabs never pass it to and fro */
 function otherSaved(e) {
   if (e.key !== SAVE_KEY || !e.newValue || e.newValue === lastSave) return; if (older(e.newValue)) { if (!document.hidden) save(); return; }
-  standBy(); if (!document.hidden && (document.hasFocus() || facts(e.newValue).bg)) takeOver();
+  standBy(); if (document.hidden) return; if (facts(e.newValue).bg) { takeOver(); save(); } else if (document.hasFocus()) takeOver(); // a hidden or closed tab can't pass it back, so that one is told
 }
 /* the press that wakes a tab does nothing else, because the button under it may have changed its meaning */
 function wakePress(e) {
   if (e.type === 'click') { if (standby) { claim(); eat = true; } if (eat) { eat = false; e.preventDefault(); e.stopImmediatePropagation(); } return; }
+  if (e.type !== 'pointerdown' && e.type !== 'keydown') { if (eat) setTimeout(() => { eat = false; }, 400); return; } // the press is over, and its click comes at once or not at all
   const woke = standby || performance.now() - wokeAt < 400; claim(); eat = woke && (e.type === 'pointerdown' || e.key === ' ');
-  if (woke && e.type === 'keydown' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); }
+  if (woke && e.type === 'pointerdown') e.stopImmediatePropagation(); if (woke && e.type === 'keydown' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); }
 }
 
 /* ---------- crews: people who trade goods out of a hab unit and pay you to look away ----------
@@ -2770,7 +2771,7 @@ function bindInput() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (attack() || Object.keys(S.fires).length) setPaused(true); save(); } /* leaving in the middle of trouble pauses it */ else checkTabs(); if (ac) { if (document.hidden) ac.suspend(); else if (!muted && !S.paused && !standby) ac.resume().catch(() => {}); } });
   window.addEventListener('pagehide', () => save(true));
   window.addEventListener('storage', otherSaved); window.addEventListener('focus', checkTabs); window.addEventListener('pageshow', checkTabs);
-  for (const e of ['pointerdown', 'keydown', 'click']) window.addEventListener(e, wakePress, true);
+  for (const e of ['pointerdown', 'pointerup', 'pointercancel', 'keydown', 'keyup', 'click']) window.addEventListener(e, wakePress, true);
   if (window.ResizeObserver) new ResizeObserver(resize).observe($('view'));
 }
 /* If frames come slowly, give up sharpness first and then the glow. A screen shows 60 frames or 30 and
@@ -2860,7 +2861,7 @@ function loadState(data) {
 }
 function start(hot) {
   if (!window.THREE || !initScene()) { $('nogl').hidden = false; return; }
-  let data = hot && hot.rooms ? hot : null; lastSave = readSave();
+  lastSave = readSave(); let data = hot && hot.rooms && facts(lastSave).no <= (+hot.no || 0) ? hot : null;
   if (!data) { try { data = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { data = null; } }
   loadState(data && data.rooms ? data : null);
   bindInput(); resize(); startGuide(!!(data && data.rooms));
