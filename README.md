@@ -20,6 +20,9 @@ choose **Play the tutorial**.
   Down buttons.
 - **Open new floors:** fill 5 bays on a floor to open the next.
 - **Deal with trouble:** tap an alert or the red banner to see your choices.
+- **Pause:** press the pause button or **P**. You can look around while paused, but
+  not build, pay or give orders. Leaving the page during a raid or a fire pauses the
+  game too.
 - **See how the block is doing:** press **?** or the numbers at the top.
 - **Start over:** press **New game** twice.
 
@@ -32,7 +35,7 @@ choose **Play the tutorial**.
 | Water recycler | 150 | Makes 12 water. | 2 power, 0.15 credits a second |
 | Shop | 120 | Serves 10 residents and earns more than rent. | 1 power |
 | Security post | 200 | Watches over 40 residents, calms unrest and blunts raids. | 1 power, 0.35 credits a second |
-| Infirmary | 500 | Treats the sick, slowly. Each new one costs 4 times the last. | 3 power, 0.8 credits a second |
+| Infirmary | 500 | Treats the sick, slowly. Each new one costs half as much again as the last. | 3 power, 0.8 credits a second |
 
 Every floor up adds 18% of the base cost.
 
@@ -45,9 +48,9 @@ Keep **Sick** and **Unrest** green at the top of the screen.
 | Unrest | under 40% | from 40% | from 75%, when nobody new moves in |
 | Sick | up to 5% of the block | more than 5% | over 12%, when people die |
 
-- **Unrest:** crowding, shortages, sickness, shut doors and damage push it up.
-  Security posts and time bring it down. At 90% there is a riot: one in ten residents
-  leaves and 15% of your credits are looted.
+- **Unrest:** crowding, shortages, shut doors, damage and trading crews push it up,
+  and a quarantine adds a little. Security posts and time bring it down. At 90% there
+  is a riot: one in ten residents leaves and 15% of your credits are looted.
 - **Health:** too little water makes three times as many people sick. One infirmary
   can look after about 117 people.
 - **Power:** use more than you make for about a minute and the grid trips, blacking
@@ -60,13 +63,17 @@ Keep **Sick** and **Unrest** green at the top of the screen.
 
 Raids start once 20 people live in the block, and grow with it.
 
-- **Rammers** wear the doors down. Press **LOCK DOWN** to keep them out, and repair
-  the doors afterwards. At 0% they break.
-- **Climbers** go over the doors, so send guards.
+Press **LOCK DOWN** in time and nobody gets in while the doors hold.
+
+- **Rammers** wear the doors down and can break them at 0%, so repair them after a
+  raid.
+- **Climbers** go for the windows. Shut doors keep them out too: they wear the doors
+  but can't break them.
 - **A toll gang** blocks the street until it is paid, bored or driven off.
 
-Turrets and guards drive raiders off. Any who get in wreck rooms, generators first,
-and may take people from the habs. You can pay for them or send a rescue.
+Turrets fire on raiders in the street, with visible bullets and blood when they hit.
+Guards drive raiders off. Any who get in wreck rooms, generators first, and may take
+people from the habs. You can pay for them or send a rescue.
 
 Don't leave the doors shut for long. Nobody moves in, unrest builds, and after 20
 seconds deliveries stop and the shops start to run dry.

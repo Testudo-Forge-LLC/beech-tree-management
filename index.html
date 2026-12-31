@@ -118,7 +118,12 @@ h1{margin:0;font-family:var(--display);font-size:20px;font-weight:700;letter-spa
 footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-top:1px solid var(--line)}
 .grp{display:flex;align-items:center;gap:6px}
 .grp .lbl{min-width:104px;text-align:center;font-family:var(--display);font-weight:700;letter-spacing:1px}
-#doors{margin-left:auto;font-family:var(--display);font-weight:700;letter-spacing:1px;background:#5a120d;border-color:var(--red);color:#ffe3df;min-width:150px}
+#pause{margin-left:auto;min-width:52px;display:flex;align-items:center;justify-content:center;gap:8px;font-family:var(--display);font-weight:700;letter-spacing:1px}
+#pause svg{width:22px;height:22px;fill:currentColor;flex:none} #pause .go,.paused #pause .bars{display:none} .paused #pause .go{display:inline}
+.paused #pause{min-width:206px;background:var(--amber);border-color:var(--amber);color:#1a1206} .paused #doors{display:none} #pause.nag{outline:3px solid #fff;outline-offset:1px} #pauseText:empty{display:none}
+#pauseNote{position:absolute;inset:0;z-index:1;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;padding-top:max(8px,calc(16vh - 50px));background:rgba(6,8,14,.34);box-shadow:inset 0 0 0 2px var(--amber);text-shadow:0 1px 6px #000,0 0 2px #000} #pauseNote[hidden]{display:none} .paused #log{visibility:hidden} #view.coached #pauseNote{padding-top:calc(var(--coach) + 14px)}
+#pauseNote b{font-family:var(--display);font-size:30px;letter-spacing:6px;color:var(--amber);margin-right:-6px} #view.sheet-open #pauseNote{background:none} #view.sheet-open #pauseNote b,#view.sheet-open #pauseNote span{display:none}
+#doors{font-family:var(--display);font-weight:700;letter-spacing:1px;background:#5a120d;border-color:var(--red);color:#ffe3df;min-width:150px}
 #doors.locked{background:#0f2a1a;border-color:var(--green);color:#d6ffe4}
 /* phone, portrait: stats in a 3 by 2 grid, both button groups on one row, doors full width */
 @media (max-width:620px){
@@ -130,13 +135,14 @@ footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;b
   #stats span{display:flex;flex-direction:column;line-height:1.2;font-size:12px;min-width:0}
   #stats b{font-size:14px}
   footer{gap:6px;padding:6px 10px}
-  .grp{flex:1 1 0;gap:4px;min-width:0}
+  .grp{flex:1 1 calc(50% - 3px);gap:4px;min-width:0}
   .grp button{flex:0 0 44px;padding:0;font-size:12px}
   .grp .lbl{flex:1;min-width:0;letter-spacing:.5px;line-height:1.15}
   #rotL,#rotR{font-size:24px;line-height:1}
   .wide{display:none}
   .grp #dn{font-size:11px}
-  #doors{flex:1 1 100%;margin-left:0}
+  #pause{margin-left:0;flex:0 0 64px} .paused #pause{flex:1 1 100%}
+  #doors{flex:1 1 45%;margin-left:0}
   #sheet{gap:6px}
   .opts{grid-template-columns:repeat(2,minmax(0,1fr))}
   .opts button{padding:6px 8px;justify-content:flex-start}
@@ -150,7 +156,7 @@ footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;b
   #newgame{min-height:36px;padding:0 8px;white-space:nowrap}
   footer{padding:4px 10px;gap:8px;flex-wrap:nowrap}
   .grp .lbl{min-width:76px}
-  #doors{min-width:120px}
+  #doors{min-width:104px;flex:0 1 auto} #pause,.paused #pause{flex:0 0 auto;padding:0 8px;min-width:44px} .paused #pause{min-width:156px;font-size:13px} .grp{flex:1 1 0} #pauseNote span{display:none}
   #log div:nth-child(n+3){display:none}
   #sheet{left:auto;top:0;width:min(340px,48%);max-height:none;border-top:0;border-left:1px solid var(--cyan)}
   #sheet .opts{grid-template-columns:1fr}
@@ -170,6 +176,7 @@ footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;b
   <div id="view">
     <canvas id="c"></canvas>
     <div id="log" aria-live="polite"></div>
+    <div id="pauseNote" role="status" hidden><b>PAUSED</b><span>You can still look around.</span></div>
     <button id="banner" type="button" hidden></button>
     <div id="alerts" aria-live="polite"></div>
     <div id="coach" aria-live="polite" hidden></div>
@@ -188,6 +195,7 @@ footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;b
       <div class="lbl" id="floorName">FLOOR 1</div>
       <button id="up" type="button" aria-label="Go up three floors">Up</button>
     </div>
+    <button id="pause" type="button" aria-label="Pause the game" title="Pause (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M6 5h4v14H6zM14 5h4v14h-4z"/><path class="go" d="M7 4.5v15l12.5-7.5z"/></svg><span id="pauseText"></span></button>
     <button id="doors" type="button">LOCK DOWN</button>
   </footer>
 </div>
@@ -211,7 +219,7 @@ const TYPES = {
   water: { name: 'Water recycler', cost: 150, lamp: 0x66e0ff, wall: '#1f3f4a', desc: 'Makes 12 water. Uses 2 power. Costs 0.15 a second.', sign: 'H2O' },
   shop:  { name: 'Shop',           cost: 120, lamp: 0xff5fb0, wall: '#47243a', desc: 'Serves 10 residents. Uses 1 power. Earns half in a lockdown, and nothing once its shelves are empty.', sign: 'NOODLES' },
   sec:   { name: 'Security post',  cost: 200, lamp: 0x7f9bff, wall: '#262c4a', desc: 'Watches over 40 residents, which calms unrest and blunts raids. Uses 1 power. Costs 0.35 a second.', sign: 'SEC' },
-  med:   { name: 'Infirmary',      cost: 500, lamp: 0xbfffe0, wall: '#3d4a46', desc: 'Treats the sick, slowly. Uses 3 power. Costs 0.8 a second. Each new one costs 4 times the last.', sign: 'CLINIC' }
+  med:   { name: 'Infirmary',      cost: 500, lamp: 0xbfffe0, wall: '#3d4a46', desc: 'Treats the sick, slowly. Uses 3 power. Costs 0.8 a second. Each new one costs half as much again.', sign: 'CLINIC' }
 };
 /* ---------- balance: every number that sets the pace, in one place ---------- */
 const TUNE = {
@@ -219,9 +227,9 @@ const TUNE = {
   rent: 0.085, shopTake: 1.25, shopServes: 10,                    // credits a second for a resident, and for a busy shop
   upkeep: { hab: 0, gen: 0.15, water: 0.15, shop: 0, sec: 0.35, med: 0.8 },   // credits a second to keep a room running
   arrive: 0.5,                           // chance each second that someone moves in
-  fallSick: 0.003, recover: 0.006, cure: 0.35,                  // per resident, per sick person, per infirmary
+  fallSick: 0.003, recover: 0.006, cure: 0.35, medRise: 1.5,                  // per resident, per sick person, per infirmary
   crowd: 0.14, calm: 0.11, guards: 0.24, guardServes: 40,       // unrest: a full block, time passing, security cover
-  sickAnger: 1.2, darkAnger: 1.2, dryAnger: 1.0, sealAnger: 0.4,
+  darkAnger: 1.2, dryAnger: 1.0, sealAnger: 0.4,
   riotAt: 90, riotTo: 60,
   relief: 400,
   shutGrace: 20, stockFall: 2.5, stockRise: 5,                  // doors left shut: seconds before deliveries stop, then how fast shelves empty and refill
@@ -235,7 +243,7 @@ const $ = (id) => document.getElementById(id);
 function freshState() {
   return {
     credits: 600, res: 6, sick: 0, unrest: 10, doors: true, turn: 0, floor: 1,
-    nextRaid: 75, raid: 0, raidFace: 0, after: 0, afterOpen: false, afterLoot: 0, shut: 0, stock: 100, in: null, wreck: {}, taken: null, door: [100, 100, 100, 100], mend: [0, 0, 0, 0], down: [0, 0, 0, 0], turrets: 0, tout: 0, force: 2, raids: 0, kind: 'ram', n: 0, size: 0, shoo: 0, shooed: 0, ram: 0, toll: 0, away: null, deal: null, grudge: null, riots: 0, strain: 0, crews: {}, offer: null, nextOffer: 50, assize: 0, assizeFace: 0, folk: [], left: [], gifts: [], nextFolk: 20, nextAsk: 60, goals: {}, held: 0, clock: 0, lastRiot: 0, riotLog: [], peak: 0, bailouts: 0, debt: 0, empty: 0, over: '', nextTrouble: 90, relief: 0, fires: {}, burnt: {}, outbreak: null, blackout: null, log: ['The block is yours. Tap an empty bay to build, and drag to turn it or climb.'],
+    nextRaid: 75, raid: 0, raidFace: 0, after: 0, afterOpen: false, afterLoot: 0, shut: 0, stock: 100, in: null, wreck: {}, taken: null, door: [100, 100, 100, 100], mend: [0, 0, 0, 0], down: [0, 0, 0, 0], turrets: 0, tout: 0, force: 2, raids: 0, kind: 'ram', n: 0, size: 0, shoo: 0, shooed: 0, sealed: false, ram: 0, toll: 0, away: null, deal: null, grudge: null, riots: 0, strain: 0, crews: {}, offer: null, nextOffer: 50, assize: 0, assizeFace: 0, folk: [], left: [], gifts: [], nextFolk: 20, nextAsk: 60, goals: {}, held: 0, clock: 0, lastRiot: 0, riotLog: [], peak: 0, bailouts: 0, debt: 0, empty: 0, over: '', nextTrouble: 90, relief: 0, fires: {}, burnt: {}, outbreak: null, blackout: null, log: ['The block is yours. Tap an empty bay to build, and drag to turn it or climb.'],
     rooms: { '0_1_0': 'hab', '0_1_1': 'gen', '0_1_2': 'water', '1_1_1': 'med' }
   };
 }
@@ -260,8 +268,10 @@ function countFloor(fl) {
   return n;
 }
 const unlocked = (fl) => fl === 1 || countFloor(fl - 1) >= NEED;
+/* each infirmary costs a bit more than the last, to the nearest 50 */
+const medPrice = (n) => Math.round(TYPES.med.cost * Math.pow(TUNE.medRise, n) / 50) * 50;
 function costOf(type, fl) {
-  const base = type === 'med' ? 500 * Math.pow(4, tally().med) : TYPES[type].cost;
+  const base = type === 'med' ? medPrice(tally().med) : TYPES[type].cost;
   return Math.round(base * (1 + TUNE.floorCost * (fl - 1)));
 }
 function say(msg) { S.log.unshift(msg); S.log.length = Math.min(S.log.length, 4); drawLog(); }
@@ -285,9 +295,26 @@ function income(d) {
   const all = tally(); for (const k in S.wreck) if (S.rooms[k]) all[S.rooms[k]]--; for (const t in all) n -= all[t] * TUNE.upkeep[t];
   return n + crewPay();
 }
+/* the pause is kept with the save, so a reload while paused comes back paused */
+let pausedAt = 0, lost = 0, beatT = 0; const gameNow = () => (S.paused ? pausedAt : performance.now()) - lost;
+function beat(first) { clearTimeout(beatT); beatT = setTimeout(() => { beat(1000); if (!document.hidden) tick(); }, first); }
+function setPaused(on) {
+  on = !!on; if (on === !!S.paused || on && S.over) return;
+  if (on) { pausedAt = performance.now(); S.paused = true; clearTimeout(beatT); if (ac) ac.suspend(); }
+  else { const part = clamp(gameNow() - tickAt, 0, 1000); lost += performance.now() - pausedAt; S.paused = false; beat(1000 - part); if (ac && !muted) ac.resume().catch(() => {}); } // the second that was cut short is finished first
+  drawPause(); save();
+}
+function drawPause() { const b = $('pause'), on = !!S.paused; $('app').classList.toggle('paused', on); $('pauseNote').hidden = !on; b.setAttribute('aria-label', on ? 'Resume the game' : 'Pause the game'); b.setAttribute('aria-pressed', String(on)); $('pauseText').textContent = on ? 'RESUME' : ''; }
+/* while paused you can look anywhere, but nothing can be built, paid for or ordered */
+let nagT = 0;
+function holdOrders(e) {
+  if (!S.paused) return; const b = e.target.closest && e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (b.id !== 'doors' && d.t !== 'doors' && !d.build && d.act !== 'demo' && !(d.do && !['people', 'gate', 'guide'].includes(d.do))) return;
+  e.stopPropagation(); e.preventDefault(); $('pauseText').textContent = 'RESUME TO DO THAT'; $('pause').classList.add('nag'); clearTimeout(nagT); nagT = setTimeout(() => { $('pause').classList.remove('nag'); drawPause(); }, 1600);
+}
 function tick() {
-  if (S.over) return;
-  tickAt = performance.now();
+  if (S.over || S.paused) return;
+  tickAt = gameNow();
   const d = derived(), c = d.c;
   if (S.doors && S.res < d.cap && S.unrest < 75 && Math.random() < TUNE.arrive) S.res++;
   if (S.res > d.cap) { if (!wrecks().length) S.res = d.cap; else if (ticks % 6 === 0) S.res--; } // people drift out of wrecked habs
@@ -554,8 +581,8 @@ function openLife(kind) {
 function goHome(k) { const [face, floor, col] = k.split('_').map(Number); visit = true; select({ face, floor, col }); }
 
 /* ---------- raids at the doors: how many come is the number that counts ----------
-   Turrets and guards bring it down in the street. Whoever is left wears the doors, goes over them, or blocks the road. */
-const GATE = { per: 20, least: 4, top: 24, hit: 2.667, trap: 3, caught: 5, panic: 20, worry: 0.2, off: 3, price: [250, 450, 800, 1400], power: 3, guards: 4, away: 30, stay: 5, mendRate: 5, fix: 40, fixRes: 1, late: 240, patch: 40, warn: 60 };
+   Turrets and guards bring it down in the street. Whoever is left wears the doors, tries the windows, or blocks the road. */
+const GATE = { per: 20, least: 4, top: 24, hit: 2.667, trap: 3, caught: 5, panic: 20, worry: 0.2, off: 3, price: [250, 450, 800, 1400], power: 3, guards: 4, away: 30, stay: 5, mendRate: 5, fix: 40, fixRes: 1, late: 240, patch: 40, warn: 60, pry: 3, pried: 5 };
 const DEAL = { every: 40, odds: 0.3, act: 0.06, other: 0.08, unrest: 4, fight: 10, base: 50, pay: 1, wait: 25, up: 60 };
 const attack = () => S.raid > 0 || S.ram > 0 || S.toll > 0 || !!S.in, low = (f) => FACES[f].toLowerCase(), cap = (t) => t[0].toUpperCase() + t.slice(1);
 const raidWant = () => clamp(3 + Math.floor(S.res / GATE.per), GATE.least, GATE.top), nextSize = () => Math.min(raidWant(), S.force + 2), turretsOn = () => S.blackout ? 0 : S.turrets - S.tout, broken = () => S.door.some((x) => x <= 0);
@@ -568,12 +595,12 @@ function pickKind() {
   let q = Math.random() * w.reduce((n, a) => n + a[1], 0); return w.find((a) => (q -= a[1]) < 0)[0];
 }
 function startRaid() {
-  const g = S.grudge, weak = Math.min(...S.door); S.grudge = null; S.raid = 15; S.kind = pickKind(); S.raids++; S.force = nextSize(); S.n = S.size = S.force + (g ? 2 : 0); S.shoo = S.shooed = 0;
+  const g = S.grudge, weak = Math.min(...S.door); S.grudge = null; S.raid = 15; S.kind = pickKind(); S.raids++; S.force = nextSize(); S.n = S.size = S.force + (g ? 2 : 0); S.shoo = S.shooed = 0; S.sealed = false;
   S.raidFace = g ? g.face : weak < GATE.warn && Math.random() < 0.5 ? S.door.indexOf(weak) : Math.floor(Math.random() * 4); const f = low(S.raidFace);
-  say((S.kind === 'ram' ? S.n + ' rammers are heading for the ' + f + ' doors. Lock down.' : S.kind === 'climb' ? S.n + ' climbers are heading for the ' + f + ' wall. Doors won\'t stop them.' : 'A toll gang of ' + S.n + ' is coming to the ' + f + ' doors.') + (g ? ' They have come to collect.' : ''));
+  say((S.kind === 'ram' ? S.n + ' rammers are heading for the ' + f + ' doors. Lock down.' : S.kind === 'climb' ? S.n + ' climbers are heading for the ' + f + ' wall. Lock down.' : 'A toll gang of ' + S.n + ' is coming to the ' + f + ' doors.') + (g ? ' They have come to collect.' : ''));
 }
 const ended = () => { S.nextRaid = 60 + Math.floor(Math.random() * 60); if (panel === 'raid') closeSheet(); };
-function turnBack(words) { S.raid = S.toll = S.ram = 0; S.after = AFTER - 4; S.afterOpen = false; S.held++; ended(); say(words); play('held'); }
+function turnBack(words, wait) { S.raid = S.toll = S.ram = 0; S.after = AFTER - 4; S.afterOpen = false; S.held++; ended(); say(words); play('held', wait); }
 function sendGuards() {
   const n = guardsReady(); if (!n || !(S.raid > 0 || S.toll > 0)) return; S.away = { n, t: GATE.away }; S.n -= n; play('bust'); if (S.toll > 0) S.toll = Math.min(S.toll, Math.max(1, S.n * GATE.stay));
   if (S.n <= 0) { S.n = 0; turnBack('Your guards drove them all off.'); } else say('Your guards drove off ' + n + '. ' + (S.n === 1 ? 'One is' : S.n + ' are') + ' still coming.');
@@ -587,15 +614,17 @@ function gateTick(d) {
   }
   if (S.ram > 0) { // three hits, a second apart
     if (S.doors) { S.ram = 0; walkIn(); return; } S.ram--; S.door[f] = Math.max(0, S.door[f] - S.n * GATE.hit);
-    if (S.door[f] <= 0) { S.ram = S.mend[f] = 0; if (S.turrets > S.tout) S.tout++; S.doors = true; S.shut = 0; play('smash'); walkIn(true); }
+    if (S.door[f] <= 0) { S.ram = S.mend[f] = 0; if (S.turrets > S.tout) S.tout++; S.doors = true; S.shut = 0; play('doorbreak'); burstDoor(f); walkIn(true); }
     else if (!S.ram) { S.held++; ended(); say('The ' + low(f) + ' doors held, at ' + Math.round(S.door[f]) + '%. You can open up again.'); play('held'); } return;
   }
   if (S.toll > 0) { if (S.doors) { S.toll = 0; walkIn(); } else if (--S.toll <= 0) turnBack('The toll gang got bored and left.'); return; }
   if (S.raid > 0) {
     S.raid--;
-    if (S.raid < 8 && S.raid % 2 === 1) { let hit = 0; S.shoo += GATE.off * turretsOn() * d.pr / 4; while (S.shoo >= 0.99 && S.n > 0) { S.shoo--; S.n--; S.shooed++; hit++; } if (turretsOn()) { play('turret'); shotAt = performance.now(); } if (hit && S.n <= 0) { turnBack('The turrets drove them all off.'); return; } }
+    if (S.raid < 8 && S.raid % 2 === 1) { let hit = 0; S.shoo += GATE.off * turretsOn() * d.pr / 4; while (S.shoo >= 0.99 && S.n > 0) { S.shoo--; S.n--; S.shooed++; hit++; } if (turretsOn()) openFire(hit); if (hit && S.n <= 0) { turnBack('The turrets stopped them all.', 1.2); return; } }
     if (S.raid > 0) return; S.after = AFTER; S.afterOpen = S.doors; S.afterLoot = 0;
-    if (S.kind === 'climb') { S.afterOpen = false; S.unrest = Math.max(S.unrest, Math.min(89, S.unrest + 6)); breakIn('wall'); ended(); S.force = Math.max(2, S.force - 2); play('robbed'); if (!S.in) say('The climbers found nothing to break into.'); }
+    if (S.kind === 'climb' && !S.doors && S.door[f] > 0) { // the shutters come down with the doors: they pry at them and give up. It wears the doors, but never breaks them
+      S.sealed = true; S.door[f] = Math.max(GATE.pried, S.door[f] - S.n * GATE.hit * GATE.pry); S.held++; ended(); say('The climbers can\'t get past the shutters. The ' + low(f) + ' doors are at ' + Math.round(S.door[f]) + '%.'); play('held', 4.6); }
+    else if (S.kind === 'climb') { S.afterOpen = false; S.unrest = Math.max(S.unrest, Math.min(89, S.unrest + 6)); breakIn('wall'); ended(); S.force = Math.max(2, S.force - 2); play('robbed'); if (!S.in) say('The climbers found nothing to break into.'); }
     else if (S.doors || S.door[f] <= 0) { const b = !S.doors; S.doors = true; walkIn(b); }
     else if (S.kind === 'ram') S.ram = 3; else { S.after = 0; S.toll = Math.min(60, S.n * GATE.stay); say('The toll gang has blocked the road. Pay them, send guards, or wait.'); play('horn'); }
   }
@@ -640,23 +669,23 @@ function openRaidPanel() { toStreet(S.raidFace); panel = 'raid'; drawSheet(); dr
 function gatePanel(head) {
   if (panel === 'raid' && (S.raid > 0 || S.toll > 0 || S.ram > 0)) { const f = S.raidFace, c = doorCost(f);
     return head(S.kind === 'ram' ? 'RAMMERS · ' + FACES[f].toUpperCase() + ' DOORS' : S.kind === 'climb' ? 'CLIMBERS · ' + FACES[f].toUpperCase() + ' WALL' : 'TOLL GANG · ' + FACES[f].toUpperCase() + ' DOORS') + '<p id="live"></p><div class="opts">' + (S.ram ? '' : actBtn('drive', 'Send guards · free', '<span id="gd"></span>')) +
-      (S.toll > 0 ? actBtn('toll', '<span id="tc"></span>', 'They leave at once.') : '') + (S.kind !== 'climb' && c && !S.ram ? actBtn('fixdoor', 'Repair ' + low(f) + ' doors · ' + c, 'Adds ' + GATE.mendRate + '% a second.') : '') + '</div>'; }
+      (S.toll > 0 ? actBtn('toll', '<span id="tc"></span>', 'They leave at once.') : '') + (c && !S.ram ? actBtn('fixdoor', 'Repair ' + low(f) + ' doors · ' + c, 'Adds ' + GATE.mendRate + '% a second.') : '') + '</div>'; }
   if (panel === 'gate') { const all = [0, 1, 2, 3].reduce((n, f) => n + doorCost(f), 0), c = GATE.price[S.turrets];
-    return head('DOORS AND TURRETS') + '<p id="live"></p><div class="opts">' + (all ? actBtn('fixdoors', 'Repair all · ' + all, 'Adds ' + GATE.mendRate + '% a second to each door.') : '') + (c ? actBtn('turret', 'Add a turret · ' + c.toLocaleString(), 'Drives off ' + GATE.off + ' raiders on any side. Uses ' + GATE.power + ' power.') : '') + '</div>'; }
+    return head('DOORS AND TURRETS') + '<p id="live"></p><div class="opts">' + (all ? actBtn('fixdoors', 'Repair all · ' + all, 'Adds ' + GATE.mendRate + '% a second to each door.') : '') + (c ? actBtn('turret', 'Add a turret · ' + c.toLocaleString(), 'Stops ' + GATE.off + ' raiders on any side. Uses ' + GATE.power + ' power.') : '') + '</div>'; }
   if (panel === 'deal' && S.deal) { const o = S.deal; return head('A DEAL WENT BAD') + '<p>' + (o.crew ? 'The ' + o.who + ' owe' : o.who + ' owes') + ' money, and the sellers are angry. <span id="live"></span></p><div class="opts">' + actBtn('debt', 'Pay the debt · ' + o.cost, 'It ends here.') + actBtn('stay', 'Stay out of it', 'Unrest jumps by ' + DEAL.fight + ', and raiders come to the ' + low(o.face) + ' side.') + '</div>'; }
   return '';
 }
 function gateWords() {
   if (panel === 'raid' && (S.raid > 0 || S.toll > 0 || S.ram > 0)) {
-    const f = S.raidFace, scare = S.raid > 0 ? Math.max(0, Math.min(S.n, willScare() - (S.shooed || 0))) : 0, left = S.n - scare, at = Math.round(S.door[f]), end = Math.round(S.door[f] - wearOf(left)), t = scare > 0 ? ' Your turrets should drive off ' + scare + '.' : '';
+    const f = S.raidFace, scare = S.raid > 0 ? Math.max(0, Math.min(S.n, willScare() - (S.shooed || 0))) : 0, left = S.n - scare, at = Math.round(S.door[f]), end = Math.round(S.door[f] - wearOf(left)), t = scare > 0 ? ' Your turrets should stop ' + scare + '.' : '';
     if (S.ram > 0) return 'They are ramming the doors, now at ' + at + '%.';
     if (S.kind === 'ram') return S.n + ' are coming.' + t + (S.doors ? ' The doors are open. Press LOCK DOWN.' : left <= 0 ? '' : end > 0 ? ' The doors are at ' + at + '% and should hold, at about ' + end + '%.' : ' The doors are at ' + at + '%, too weak to hold this many.');
-    if (S.kind === 'climb') return S.n + ' are coming, and doors don\'t stop them.' + t + (left > 0 ? ' They would wreck ' + many(clamp(Math.ceil(left / 3), 1, 4), 'room', 'rooms') + ' on this side, from floor 6 down.' : '');
+    if (S.kind === 'climb') return S.n + (S.n === 1 ? ' is' : ' are') + ' coming to climb this wall.' + t + (left > 0 && at > 0 ? ' Shut the doors in time and the shutters come down too, so nobody gets in. The doors would go from ' + at + '% to ' + Math.max(GATE.pried, Math.round(at - left * GATE.hit * GATE.pry)) + '%.' : '') + (left > 0 && (S.doors || at <= 0) ? (at > 0 ? ' If they stay open, they would wreck ' : ' These doors are broken, so they would wreck ') + many(clamp(Math.ceil(left / 3), 1, 4), 'room', 'rooms') + ' on this side, from floor 6 down.' : '');
     return S.toll > 0 ? S.n + ' of them block the road for ' + S.toll + ' more seconds. Deliveries wait too.' : S.n + ' are coming.' + t + ' They walk in if the doors are open. If not, they block the road until they are paid, bored or driven off.';
   }
   if (panel === 'gate') { const on = turretsOn(), can = willScare(), full = GATE.off * S.turrets;
     return FACES.map((n, f) => (f ? n.toLowerCase() : cap(n.toLowerCase())) + ' ' + (S.door[f] <= 0 ? 'broken' : Math.round(S.door[f]) + '%')).join(', ') + '. Each rammer wears a door by ' + Math.round(GATE.hit * 3) + '%, so full doors stop ' + Math.floor(100 / (GATE.hit * 3)) + '. The next raid brings about ' + nextSize() + '. ' +
-      (!S.turrets ? 'You have no turrets yet.' : S.blackout ? 'Your turrets are dark until power is back.' : can < full ? (S.tout ? 'A broken door has put ' + many(S.tout, 'turret', 'turrets') + ' out. ' : '') + (on * GATE.off > can ? 'Too little power. ' : '') + 'Your turrets drive off ' + can + ', not ' + full + '.' : 'Your ' + (S.turrets > 1 ? S.turrets + ' turrets drive' : 'turret drives') + ' off ' + full + ' raiders.'); }
+      (!S.turrets ? 'You have no turrets yet.' : S.blackout ? 'Your turrets are dark until power is back.' : can < full ? (S.tout ? 'A broken door has put ' + many(S.tout, 'turret', 'turrets') + ' out. ' : '') + (on * GATE.off > can ? 'Too little power. ' : '') + 'Your turrets stop ' + can + ', not ' + full + '.' : 'Your ' + (S.turrets > 1 ? S.turrets + ' turrets stop' : 'turret stops') + ' ' + full + ' raiders.'); }
   if (panel === 'deal' && S.deal) return 'In ' + S.deal.t + ' seconds they settle it themselves.'; return null;
 }
 function gateLive() {
@@ -668,28 +697,35 @@ function gateLive() {
 function gateBanner() {
   const f = FACES[S.raidFace].toUpperCase(), at = Math.round(S.door[S.raidFace]), more = panel === 'raid' ? '' : ' · TAP FOR MORE', s = S.n === 1 ? '' : 'S';
   if (S.ram > 0) return 'RAMMING · ' + f + ' ' + at + '%'; if (S.toll > 0) return 'TOLL GANG OUTSIDE · ' + S.toll + 's<br>' + (panel === 'raid' ? 'THEY BLOCK THE ROAD' : 'TAP TO PAY OR SEND GUARDS');
-  const shut = (S.doors ? 'LOCK DOWN' : 'DOORS SHUT') + more; return S.kind === 'climb' ? S.n + ' CLIMBER' + s + ' · ' + f + ' WALL · ' + S.raid + 's<br>DOORS WON\'T HELP' + (panel === 'raid' ? '' : ' · TAP TO ACT') : S.kind === 'toll' ? 'TOLL GANG OF ' + S.n + ' · ' + f + ' · ' + S.raid + 's<br>' + shut : S.n + ' RAMMER' + s + ' · ' + f + ' ' + at + '% · ' + S.raid + 's<br>' + shut;
+  const shut = (S.doors ? 'LOCK DOWN' : 'DOORS SHUT') + more; return S.kind === 'climb' ? S.n + ' CLIMBER' + s + ' · ' + f + ' WALL · ' + S.raid + 's<br>' + shut : S.kind === 'toll' ? 'TOLL GANG OF ' + S.n + ' · ' + f + ' · ' + S.raid + 's<br>' + shut : S.n + ' RAMMER' + s + ' · ' + f + ' ' + at + '% · ' + S.raid + 's<br>' + shut;
 }
 /* turrets run on a rail round the base and gather on the side under attack. Five lamps beside each door show its strength */
-let gate = null, shotAt = -1e9; const slide = [0, 1, 2, 3].map((f) => f * 4 + 0.5);
-function initGate() { gate = new THREE.InstancedMesh(initGeo.box, new THREE.MeshBasicMaterial({ fog: false }), 44); gate.instanceMatrix.setUsage(THREE.DynamicDrawUsage); gate.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(132), 3); gate.instanceColor.setUsage(THREE.DynamicDrawUsage); gate.frustumCulled = false; gate.visible = false; scene.add(gate); }
+let gate = null; const slide = [0, 1, 2, 3].map((f) => f * 4 + 0.5);
+function initGate() { gate = new THREE.InstancedMesh(initGeo.box, new THREE.MeshBasicMaterial({ fog: false }), 144); gate.instanceMatrix.setUsage(THREE.DynamicDrawUsage); gate.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(432), 3); gate.instanceColor.setUsage(THREE.DynamicDrawUsage); gate.frustumCulled = false; gate.visible = false; scene.add(gate); }
 function stepGate(dt) {
-  gate.visible = floorNow < 14 && zoom < 0.98; if (!gate.visible) return; let n = 0; const z = PLINTH / 2, dark = S.blackout ? 0.45 : 1, box = (f, x, y, zz, w, h, d, c, k = 1, tilt = 0) => { stand(gate.instanceMatrix.array, n, f, x, y, zz, 0, d, h, w, tilt); icol.setHex(c).multiplyScalar(k).toArray(gate.instanceColor.array, n++ * 3); };
-  const busy = attack() || S.after > 0, fire = performance.now() - shotAt < 130;
+  gate.visible = floorNow < 14 && zoom < 0.98 || doorSel >= 0; if (!gate.visible) return; let n = 0; const z = PLINTH / 2, dark = S.blackout ? 0.45 : 1, box = (f, x, y, zz, w, h, d, c, k = 1, tilt = 0) => { stand(gate.instanceMatrix.array, n, f, x, y, zz, 0, d, h, w, tilt); icol.setHex(c).multiplyScalar(k).toArray(gate.instanceColor.array, n++ * 3); };
+  const busy = attack() || S.after > 0, now = gameNow(), foe = S.raid > 0 || S.toll > 0, firing = now - lastFire < 1500;
   for (let f = 0; f < 4; f++) {
     if (S.turrets) box(f, 0, 2.86, z + 0.05, z * 2 + 0.2, 0.07, 0.09, 0x3c4450, dark); const at = S.door[f], on = at <= 0 ? 0 : Math.max(1, Math.ceil(at / 20)), c = at < 30 ? 0xff3b2e : at < GATE.warn ? 0xffa02e : 0x4dff8a, blink = S.mend[f] && ticks % 2 ? 1 : 0;
     for (let i = 0; i < 5; i++) box(f, -5.5, 0.55 + i * 0.32, z + 0.05, 0.3, 0.2, 0.08, i < on + blink ? c : 0x23262c, i < on + blink ? 1 : dark);
+    if (!broke[f].on && at < 96) for (let i = 0; i < Math.min(DENTS.length, Math.ceil((100 - at) / 15)); i++) { const [q, dx, y, w, lean] = DENTS[i], p = doorPanels[f * 2 + q], X = p.position.x + dx, Z = p.position.z + 0.075, tip = (c) => { icol.setHex(c).multiplyScalar(dark).toArray(gate.instanceColor.array, n++ * 3); };
+      stand(gate.instanceMatrix.array, n, f, X, y, Z, Math.PI / 2, w, w * 0.55, 0.012, lean); tip(0x2b2419); stand(gate.instanceMatrix.array, n, f, X + 0.03, y - w * 0.22, Z + 0.006, Math.PI / 2, w * 0.8, 0.05, 0.012, lean); tip(0xa39c8c); stand(gate.instanceMatrix.array, n, f, X - w * 0.1, y + w * 0.12, Z + 0.006, Math.PI / 2, w * 0.45, 0.03, 0.012, lean + 0.5); tip(0x6d675c); }
   }
   for (let i = 0; i < S.turrets; i++) { // slide holds how far round the rail each one is, in sides
     const want = busy ? S.raidFace + 0.5 + ((i % 2 ? 1 : -1) * (0.09 + (i >> 1) * 0.2)) : i + 0.5 + (i % 2 ? 0.22 : -0.22); let by = (((want - slide[i]) % 4) + 6) % 4 - 2; slide[i] += clamp(by, -dt * 0.9, dt * 0.9);
-    const u = ((slide[i] % 4) + 4) % 4, f = Math.floor(u), x = (u - f - 0.5) * z * 2, live = i < S.turrets - S.tout && !S.blackout, shot = live && fire && busy;
-    box(f, x, 2.74, z + 0.2, 0.44, 0.24, 0.34, 0x5a6472, dark); box(f, x, 2.7, z + 0.46, 0.15, 0.13, 0.5, 0x7c8794, dark); box(f, x, 2.9, z + 0.3, 0.1, 0.08, 0.1, live ? 0x35d6ff : 0x3a2020); box(f, x, 2.7, z + 0.78, shot ? 0.34 : 0.17, shot ? 0.34 : 0.15, 0.1, shot ? 0xfff2c0 : 0x2a2f36, shot ? 1 : dark);
+    const u = ((slide[i] % 4) + 4) % 4, f = Math.floor(u), x = (u - f - 0.5) * z * 2, live = i < S.turrets - S.tout && !S.blackout, m = muzzles[i], tz = foe || firing ? marchAt(raidClock()) + 1 : 0;
+    const yawT = !live ? 0 : tz ? Math.atan2(-x, tz - z) : Math.sin(now / 2600 + i * 2) * 0.35, dipT = !live ? -0.45 : tz ? -Math.atan2(2.1, tz - z) : -0.08; m.yaw += (yawT - m.yaw) * Math.min(1, dt * 5); m.dip += (dipT - m.dip) * Math.min(1, dt * 5);
+    const kick = Math.max(0, 1 - (now - m.at) / 90), cy = Math.cos(m.yaw), sy = Math.sin(m.yaw), cd = Math.cos(m.dip), sd = Math.sin(m.dip), X = x, Y = 2.7, Z = z + 0.24; m.f = f; m.live = live;
+    const part = (along, up, side, w, h, d, c, k) => { stand(gate.instanceMatrix.array, n, f, X + sy * cd * along + cy * side - sy * sd * up, Y + sd * along + cd * up, Z + cy * cd * along - sy * side - cy * sd * up, m.yaw, d, h, w, m.dip); icol.setHex(c).multiplyScalar(k).toArray(gate.instanceColor.array, n++ * 3); };
+    box(f, x, 2.84, z + 0.16, 0.3, 0.2, 0.3, 0x39414c, dark); part(0, 0, 0, 0.36, 0.25, 0.46, 0x5a6472, dark); part(0.02, 0.135, 0, 0.3, 0.03, 0.4, 0x7f8b99, dark); part(-0.04, -0.03, 0.26, 0.15, 0.24, 0.26, 0x454c37, dark);
+    part(0.5 - kick * 0.1, -0.01, 0, 0.1, 0.1, 0.62, 0x7c8794, dark); part(0.83 - kick * 0.1, -0.01, 0, 0.15, 0.15, 0.12, kick > 0.4 ? 0xffc060 : 0x23272d, 1); part(0.2, 0.19, -0.08, 0.09, 0.08, 0.12, live ? (firing ? 0xff4a30 : 0x35d6ff) : 0x3a2020, 1);
+    const reach = 0.95; m.x = X + sy * cd * reach; m.y = Y + sd * reach; m.z = Z + cy * cd * reach;
   }
   gate.count = n; gate.instanceMatrix.needsUpdate = gate.instanceColor.needsUpdate = true;
 }
 
-/* ---------- raiders inside: through open or broken doors, or over the wall. One party climbs the side it came in on, a room at a time ----------
-   Generators first on every floor, never above floor 8, and they leave infirmaries alone. Nobody is ever shown being hurt. */
+/* ---------- raiders inside: through open or broken doors, or up the wall when the doors were left open. One party climbs the side it came in on, a room at a time ----------
+   Generators first on every floor, never above floor 8, and they leave infirmaries alone. Residents are never shown being hurt. Only raiders are, and only by the turrets. */
 const RAID = { run: 4, wreck: 10, move: 2, hold: 3, top: 8, near: 2, gens: 2, repair: 0.4, fix: 20, patch: 240, worry: 0.05, from: 40, take: 2, most: 4, free: 90, head: 50, rescue: 40, wait: 15 };
 const bay = (k) => k.split('_').map(Number), nameOf = (k) => TYPES[S.rooms[k]].name.toLowerCase(), many = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 const repairCost = (k) => Math.round(TYPES[S.rooms[k]].cost * (1 + TUNE.floorCost * (bay(k)[1] - 1)) * RAID.repair), wrecks = () => Object.keys(S.wreck);
@@ -808,7 +844,7 @@ const any = (list) => list[Math.floor(Math.random() * list.length)];
 const redraw = () => { if (sel || panel) drawSheet(); };
 function startFire(words, k) {
   if (words && !k && Object.keys(S.rooms).length < 8) return; // a small block is spared arson
-  // the infirmary is never where a fire starts, since one costs four times the last
+  // the infirmary is never where a fire starts, since they are dear and people need them
   const open = Object.keys(S.rooms).filter((q) => !S.fires[q] && !S.wreck[q] && S.rooms[q] !== 'med');
   if (!k) { if (!open.length) return; const gens = open.filter((q) => S.rooms[q] === 'gen'); k = any(gens.length > 1 ? open.concat(gens, gens) : open.filter((q) => S.rooms[q] !== 'gen')) || any(open); }
   S.fires[k] = { t: 0, crew: 0 }; instDirty = true;
@@ -1026,11 +1062,11 @@ const STEPS = [
   { say: 'Tap any room you have built to look inside.', done: () => visit && sel && !!S.rooms[key(sel.face, sel.floor, sel.col)] && zoom > 0.9 },
   { say: 'Raiders come once 20 people live here. Shut doors keep them out while they last. Try it: press <b>LOCK DOWN</b>.', hint: ['#doors'], done: () => !S.doors },
   { say: 'While the doors are shut nobody moves in and shops get no deliveries, so open them again.', hint: ['#doors'], done: () => S.doors },
-  { say: 'Fill 5 bays on a floor to open the next. Keep <b>Sick</b> and <b>Unrest</b> green. Security posts, power, water and healthy people keep a block calm. Press <b>?</b> or the numbers at the top to see why it moves.', hint: ['#help'], end: true }
+  { say: 'Fill 5 bays on a floor to open the next. Keep <b>Sick</b> and <b>Unrest</b> green. Security posts, power and water keep a block calm, and infirmaries keep it well. Press <b>?</b> or the numbers at the top to see why it moves.', hint: ['#help'], end: true }
 ];
 const TIPS = {
   raid: { on: () => S.raid > 0, say: 'Raiders steal credits and wreck rooms if they find the doors open. Press <b>LOCK DOWN</b>, and open up again once they leave.' },
-  climb: { on: () => S.raid > 0 && S.kind === 'climb', say: 'Climbers don\'t use doors. Tap the red banner and send guards.' },
+  climb: { on: () => S.raid > 0 && S.kind === 'climb', say: 'Climbers go for the windows. Press <b>LOCK DOWN</b> in time and the shutters keep them out too.' },
   toll: { on: () => S.toll > 0, say: 'They won\'t leave until they are paid, bored or driven off. Tap the red banner.' },
   doors: { on: () => !attack() && Math.min(...S.door) < GATE.warn, say: 'Ramming wears the doors down. Tap the amber alert to repair them.' },
   debt: { on: () => !!S.deal, say: 'A deal went bad. Tap the red alert to pay the debt, or people fight and raiders come to collect.' },
@@ -1086,10 +1122,10 @@ function bindGuide() {
 }
 /* what is pushing unrest up and down this second. The simulation adds these up, so the page can never disagree with the game */
 function unrestParts(d) {
-  const c = d.c, sick = S.res ? S.sick / Math.max(10, S.res) * TUNE.sickAnger : 0;
-  return [['A crowded block', TUNE.crowd * clamp((S.res - 20) / 80, 0, 1)], ['Time passing', -TUNE.calm - (has('jun') ? 0.04 : 0)], ['Security posts', -TUNE.guards * cover(c)], [S.blackout ? 'The blackout' : 'Not enough power', (1 - d.pr) * (S.blackout ? 0.5 : TUNE.darkAnger)], ['Not enough water', (1 - d.wr) * TUNE.dryAnger], ['Shut doors', S.doors ? 0 : TUNE.sealAnger], ['People sick', sick], ['Crews trading', CREWS.unrest * crewKeys().filter((k) => !crewBad(S.crews[k])).length], ['Crews out of control', CREWS.badUnrest * badCrews().length]];
+  const c = d.c;
+  return [['A crowded block', TUNE.crowd * clamp((S.res - 20) / 80, 0, 1)], ['Time passing', -TUNE.calm - (has('jun') ? 0.04 : 0)], ['Security posts', -TUNE.guards * cover(c)], [S.blackout ? 'The blackout' : 'Not enough power', (1 - d.pr) * (S.blackout ? 0.5 : TUNE.darkAnger)], ['Not enough water', (1 - d.wr) * TUNE.dryAnger], ['Shut doors', S.doors ? 0 : TUNE.sealAnger], ['Crews trading', CREWS.unrest * crewKeys().filter((k) => !crewBad(S.crews[k])).length], ['Crews out of control', CREWS.badUnrest * badCrews().length]];
 }
-const troubleParts = () => [['Broken doors', gateWorry()], ['Wrecked rooms', wreckWorry()], ['Fires', 0.35 * Object.keys(S.fires).length], [S.outbreak && S.outbreak.shut ? 'Quarantine' : 'The fever', S.outbreak ? (S.outbreak.shut ? 0.2 : 0.1) : 0]];
+const troubleParts = () => [['Broken doors', gateWorry()], ['Wrecked rooms', wreckWorry()], ['Fires', 0.35 * Object.keys(S.fires).length], ['Quarantine', S.outbreak && S.outbreak.shut ? 0.2 : 0]];
 function helpLive() {
   const d = derived(), c = d.c, parts = [...unrestParts(d), ...troubleParts()].filter((p) => Math.abs(p[1]) >= 0.005).sort((a, b) => b[1] - a[1]), sum = parts.reduce((n, p) => n + p[1], 0), one = (n) => Math.abs(n).toFixed(2), many = (n, a, b) => n + ' ' + (n === 1 ? a : b);
   const ill = S.res * TUNE.fallSick * (d.wr < 1 ? 3 : 1), heal = S.sick * TUNE.recover, cure = c.med * TUNE.cure * d.pr, posts = c.sec * guardReach();
@@ -1097,11 +1133,11 @@ function helpLive() {
   const cared1 = TUNE.cure * (has('imre') ? 1.2 : 1) / TUNE.fallSick, cared = Math.floor(cared1 * c.med * d.pr); // how many people the infirmaries can look after
   return '<h3>Unrest ' + Math.floor(S.unrest) + '%, ' + (S.unrest <= 0 && sum <= 0 ? 'calm' : Math.abs(sum) < 0.02 ? 'steady' : (sum > 0 ? 'rising' : 'falling') + ' ' + one(sum) + ' a second') + '</h3><ul>' + parts.map((p) => '<li class="' + (p[1] > 0 ? 'up' : 'down') + '"><span>' + p[0] + '</span><b>' + (p[1] > 0 ? '+' : '−') + one(p[1]) + '</b></li>').join('') + '</ul><p>Unrest is green under 40%, and 0% is best. From 40% it is yellow. From 75% it is red and nobody new moves in. At 90% there is a riot: one in ten residents leaves, and 15% of your credits are looted.</p>' +
     row('Security', (c.sec ? many(c.sec, 'post watches', 'posts watch') + ' ' + Math.min(posts, S.res) + ' of ' + S.res + ' residents.' + (posts < S.res ? ' Another would calm things further.' : ' Another would only help as you grow, and in raids and fires.') : 'You have no security post.') + ' Each covers ' + guardReach() + ' people, adds a fire crew, and cuts what raiders take by a fifth. If raiders get in, each post holds off one break-in within two floors on its side.') +
-    row('Health: ' + Math.floor(S.sick) + ' sick, ' + sickPart(), 'Up to 5% is green, more is yellow, and over 12% is red, when people die. Sick people also raise unrest, so an infirmary can calm a block that security can\'t. ' + (c.med ? many(c.med, 'infirmary keeps', 'infirmaries keep') + ' up with ' + Math.min(cared, S.res) + ' of ' + S.res + ' residents' + (cared < S.res ? ', so one more would help.' : '.') : 'You have no infirmary.') + ' Each can look after about ' + Math.round(cared1) + ' people. About ' + one(ill) + ' people fall sick a second, and ' + one(heal + cure) + ' get better. Each infirmary treats ' + TUNE.cure + ' a second and speeds up the end of a fever.') +
+    row('Health: ' + Math.floor(S.sick) + ' sick, ' + sickPart(), 'Up to 5% is green, more is yellow, and over 12% is red, when people die. ' + (c.med ? many(c.med, 'infirmary keeps', 'infirmaries keep') + ' up with ' + Math.min(cared, S.res) + ' of ' + S.res + ' residents' + (cared < S.res ? ', so one more would help.' : '.') : 'You have no infirmary.') + ' Each can look after about ' + Math.round(cared1) + ' people. About ' + one(ill) + ' people fall sick a second, and ' + one(heal + cure) + ' get better. Each infirmary treats ' + TUNE.cure + ' a second and speeds up the end of a fever.') +
     row('Power ' + d.pUse + ' of ' + d.pMake + ', water ' + d.wUse + ' of ' + d.wMake, (overload(d) ? 'You use more power than you make. The grid is ' + Math.floor(S.strain) + '% strained and trips at 100%, so build a generator. ' : 'Use more power than you make for about a minute and the grid trips. ') + 'Too little power also slows every room, and too little water makes three times as many people sick. Both raise unrest.') +
     row('Crews' + (crewKeys().length ? ': ' + crewKeys().length + ' trading' : ''), 'Once ' + CREWS.from + ' people live here, crews ask to trade out of a hab. They pay up front and every second, but some deals go bad. Pay the debt, or unrest jumps by ' + DEAL.fight + ' and raiders come to collect. After ' + CREWS.bad + ' bad deals, or if they are caught selling to kids, they pay nothing and anger the whole block. Send security, or call the Assize from outside.') +
     row('How a block is lost', 'Three riots within four minutes, running out of credits after two bailouts from the city, or everyone leaving once 20 people have lived here. You always get a warning first.') +
-    row('Raids', 'The next raid brings about ' + nextSize() + '. One more comes for every ' + GATE.per + ' residents. Rammers wear the doors, climbers go over them, and a toll gang blocks the street. Turrets and guards drive them off. Any who get in wreck rooms, generators first, and may take people from habs. Two wrecked generators black out the block.') +
+    row('Raids', 'The next raid brings about ' + nextSize() + '. One more comes for every ' + GATE.per + ' residents. Shut the doors in time and nobody gets in while they hold. Rammers wear them and can break worn ones, climbers wear them but can\'t break them, and a toll gang blocks the street. Turrets shoot them down, and guards drive them off. Any who get in wreck rooms, generators first, and may take people from habs. Two wrecked generators black out the block.') +
     row('Doors', 'Shut doors keep raiders out while they last. Every hit wears them, and at 0% they break and everyone feels it until they are mended. Left shut, nobody moves in, and after ' + shutGrace() + ' seconds deliveries stop and shops run dry.');
 }
 let demoArmed = false;
@@ -1994,7 +2030,7 @@ function syncInstances() {
   // 0 full, 1 light, 2 sliver, 3 out of sight, for each face
   const sharp = pxPerFloor * renderer.getPixelRatio() > 78; let bits = settled ? 1 : 0; const lod = [];
   for (let f = 0; f < 4; f++) { const c = (streetV ? cam.position.x * Math.sin(f * Math.PI / 2) + cam.position.z * Math.cos(f * Math.PI / 2) : Math.cos(ang - f * Math.PI / 2) * dist) - (W / 2 + D), l = c < 0 ? 3 : c < dist * 0.13 ? 2 : sharp ? 0 : 1; lod.push(l); bits = bits * 4 + l; }
-  bits = bits * 16 + (streetV > 0.98 ? 8 : 0) + (Math.abs(offY) > 1 ? 1 : 0) + (doorSel >= 0 ? 2 : 0) + (S.doors || broken() || doorPanels[1].position.x > 1.4 ? 4 : 0);
+  bits = bits * 16 + (streetV > 0.98 ? 8 : 0) + (Math.abs(offY) > 1 ? 1 : 0) + (doorSel >= 0 ? 2 : 0) + (S.doors || broken() || gapNow > 1.4 ? 4 : 0);
   if (streetV !== view.street) { if (streetV < 0.01 || Math.abs(streetV - (view.street || 0)) > 0.12) { view.street = streetV; instDirty = true; } }
   if (settled !== view.settled) { view.settled = settled; instDirty = true; }
   if (!instDirty && Math.abs(wf - view.floor) < 1 && bits === view.bits) return;
@@ -2035,7 +2071,7 @@ function syncInstances() {
       } }
   }
   // one hall serves all four doors; nobody is drawn in it once the doors have shut
-  if (hall && (S.doors || broken() || doorPanels[1].position.x > 1.4)) { im4.identity(); put(poolFor('hall:0', 1), 10); crew(hallCrew); }
+  if (hall && (S.doors || broken() || gapNow > 1.4)) { im4.identity(); put(poolFor('hall:0', 1), 10); crew(hallCrew); }
   const send = (a, n) => { a.updateRange.offset = 0; a.updateRange.count = n * a.itemSize; a.needsUpdate = true; };
   for (const id in pools) { const p = pools[id]; p.mesh.count = p.n; p.mesh.visible = p.n > 0; if (p.n) { send(p.mesh.instanceMatrix, p.n); send(p.seed, p.n); } }
   flames.mesh.count = flames.smoke.count = flames.n; flames.mesh.visible = flames.smoke.visible = flames.n > 0; if (flames.n) { send(flames.mesh.instanceMatrix, flames.n); send(flames.low, flames.n); }
@@ -2078,7 +2114,7 @@ function syncRoomPeople() {
   alarmT = raid || S.after > 5 ? 1 : 0; darkT = S.blackout || S.over ? 1 : 0;
   const locked = !S.doors;
   beaconMat.color.setHex(locked ? 0xff3b2e : LOOKS[looks.now][1]);
-  doorLampMat.color.setHex(locked ? 0xff3b2e : 0x4dff8a);
+  doorLampMat.color.setHex(locked || broken() ? 0xff3b2e : 0x4dff8a);
   powerT = S.blackout ? 1 : d.pr; // the blackout has a look of its own
 }
 let powerT = 1, alarmT = 0, darkT = 0;
@@ -2179,7 +2215,7 @@ function initStreet(groundParts) {
   raiders = makeFolk(18, false, 'raider'); raiders.list = []; for (let i = 0; i < 18; i++) raiders.list.push({ q: hash(i, 3, 8), coat: [0x8a7430, 0x2f6a66, 0x7a4a2c, 0x5a5f3a][i % 4], skin: [0x2f7a74, 0xa88a34, 0x8a8a7a][i % 3] });
   wardens = makeFolk(6, false, 'warden'); dress(wardens, [0, 1, 2, 3, 4, 5].map(() => ({ coat: 0x9a9c9e, skin: 0xa8642e })));
   dress(strollers, strollers.list.map((s) => s.dress)); dress(raiders, raiders.list);
-  gear = new THREE.InstancedMesh(initGeo.box, new THREE.MeshBasicMaterial({ fog: false }), 96); gear.instanceMatrix.setUsage(THREE.DynamicDrawUsage); gear.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(288), 3); gear.instanceColor.setUsage(THREE.DynamicDrawUsage); gear.count = 0; gear.visible = false; gear.frustumCulled = false; scene.add(gear); initGate();
+  gear = new THREE.InstancedMesh(initGeo.box, new THREE.MeshBasicMaterial({ fog: false }), 96); gear.instanceMatrix.setUsage(THREE.DynamicDrawUsage); gear.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(288), 3); gear.instanceColor.setUsage(THREE.DynamicDrawUsage); gear.count = 0; gear.visible = false; gear.frustumCulled = false; scene.add(gear); initGate(); initFire();
 }
 /* lifts on the corner pillars, only to look at. Each moves within its own 28 units of the shaft, worked out in the shader, and three stretches follow the camera */
 let liftU = null, liftMesh = null;
@@ -2208,25 +2244,142 @@ function stand(arr, i, face, x, y, z, way, sx = 1, sy = sx, sz = sx, tilt = 0) {
   const a = face * Math.PI / 2, c = Math.cos(a), s = Math.sin(a); stE.set(0, a + way - Math.PI / 2, tilt); stE.order = 'YXZ'; stM.compose(stP.set(x * c + z * s, y, z * c - x * s), stQ.setFromEuler(stE), stS.set(sx, sy, sz)).toArray(arr, i * 16);
 }
 const lampLight = (x, z) => { const warm = Math.abs(x) < 4 && z < 18.5 ? 0.8 * (1 - roomMat.uniforms.dark.value) : 0.4; return [0.5 + warm, 0.52 + warm * 0.68, 0.62 + warm * 0.36]; };
-function walker(f, n, face, x, z, way, stride, lean = 0) { stand(f.mesh.instanceMatrix.array, n, face, x, 0.03, z, way, 1, 1, 1, lean); f.at.iAnim.array[n * 3 + 1] = stride; f.at.iLit.array.set(lampLight(x, z), n * 3); }
+function walker(f, n, face, x, z, way, stride, lean = 0, y = 0.03) { stand(f.mesh.instanceMatrix.array, n, face, x, y, z, way, 1, 1, 1, lean); f.at.iAnim.array[n * 3 + 1] = stride; f.at.iLit.array.set(lampLight(x, z), n * 3); }
 const sendAll = (f, n) => { f.mesh.count = n; f.mesh.visible = n > 0; if (n) { f.mesh.instanceMatrix.needsUpdate = f.at.iAnim.needsUpdate = f.at.iLit.needsUpdate = true; } };
 /* along the ring road: how far round, to a place and a heading */
 function onRing(arr, i, u, r, back) {
   const side = r * 2, k = ((u % (side * 4)) + side * 4) % (side * 4), f = Math.floor(k / side), x = k - f * side - r, bend = clamp((Math.abs(x) - r + 2.2) / 2.2, 0, 1), turnBy = bend * bend * Math.PI / 4 * Math.sign(x) * -1, cut = bend * bend * 0.9;
   stand(arr, i, f, x - Math.sign(x) * cut, 0.03, r - cut, (back ? -Math.PI / 2 : Math.PI / 2) + turnBy); return [f, x];
 }
+/* ---------- turret fire: every round is drawn from the barrel to where it lands ----------
+   The count of who is stopped is settled in gateTick. This only shows it, so what a player sees never changes who gets through.
+   Everything here is one mesh of flat quads: glows and tracers add light, blood, smoke and marks on the ground cover what is behind them. */
+const GUN = { rounds: 9, gap: 95, speed: 80, max: 360, marks: 90, stay: 34000 }; // rounds a burst for each turret, ms between them, units a second, and how long marks last in the rain
+const G = 9.8, FXK = { glow: 0, line: 1, drop: 2, puff: 3, mark: 4, star: 5, pool: 6 };
+let fx = null, fxN = 0, heat = 0, lastFire = -1e9, ramAt = 11, tollAt = 11; const rounds = [], bits = [], marks = [], muzzles = [0, 1, 2, 3].map(() => ({ x: 0, y: 2.7, z: 8, f: 0, live: false, at: -1e9, yaw: 0, dip: 0 }));
+function initFire() {
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  const at = {}; for (const n of ['aP', 'aV', 'aC']) { at[n] = new THREE.InstancedBufferAttribute(new Float32Array(GUN.max * 4), 4); at[n].setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, at[n]); }
+  const R = roomMat.uniforms, mat = new THREE.ShaderMaterial({ uniforms: { fogC: R.fogC, fogR: R.fogR }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: `attribute vec4 aP, aV, aC; varying vec2 vQ; varying vec4 vC; varying float vK, vS, vFog;
+      void main(){ vQ = position.xy; vK = floor(aC.a + 0.5); vC = vec4(aC.rgb, aV.w); vS = fract(aP.x * 7.31 + aP.z * 3.17); vec3 w = aP.xyz, ax = aV.xyz; float s = aP.w, len = length(ax);
+        if (vK == 4.0 || vK == 6.0) { vec2 d = len > 0.001 ? ax.xz / len : vec2(1.0, 0.0); w.xz += (d * vQ.y * (1.0 + len) + vec2(-d.y, d.x) * vQ.x) * s; }
+        else if (len > 0.0001) { vec3 side = cross(ax, cameraPosition - w); w += ax * vQ.y + side / max(length(side), 0.0001) * vQ.x * s; }
+        else w += (vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * vQ.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * vQ.y) * s;
+        vec4 m = viewMatrix * vec4(w, 1.0); vFog = -m.z; if (vK == 4.0 || vK == 6.0) m.xyz -= normalize(m.xyz) * 0.14; gl_Position = projectionMatrix * m; }`,
+    fragmentShader: `varying vec2 vQ; varying vec4 vC; varying float vK, vS; ${streetFog}
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.98, 78.23)) + vS * 40.0) * 43758.5); }
+      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+      void main(){ float K = floor(vK + 0.5), r = length(vQ), a = 0.0, far = 1.0 - smoothstep(fogR.x, fogR.y, vFog); vec3 c = vC.rgb;
+        if (K == 0.0 || K == 6.0) { float g = max(0.0, 1.0 - r); gl_FragColor = vec4(c * g * g * vC.a * far, 0.0); return; }
+        if (K == 1.0) { float g = max(0.0, 1.0 - abs(vQ.x)), l = smoothstep(-1.0, 0.7, vQ.y) * smoothstep(1.0, 0.86, vQ.y); gl_FragColor = vec4((c * g + vec3(0.9) * pow(g, 5.0)) * l * vC.a * far, 0.0); return; }
+        if (K == 5.0) { float an = atan(vQ.y, vQ.x) + vS * 6.0, g = max(0.0, 1.0 - r / (0.3 + 0.4 * pow(abs(cos(an * 1.5)), 6.0) + 0.3 * n2(vec2(an * 2.5 + 9.0, vS * 50.0)))); gl_FragColor = vec4((c * g + vec3(1.0, 0.95, 0.8) * g * g) * vC.a * 1.4 * far, 0.0); return; }
+        if (K == 2.0) a = 1.0 - smoothstep(0.7, 1.0, r);
+        else if (K == 3.0) a = (1.0 - smoothstep(0.1, 1.0, r)) * (0.45 + 0.75 * n2(vQ * 2.6 + vS * 9.0));
+        else { float an = atan(vQ.y, vQ.x), edge = 0.5 + 0.3 * n2(vec2(an * 1.9 + 7.0, vS * 30.0)) + 0.2 * n2(vec2(an * 5.0 + 20.0, vS * 60.0)); a = 1.0 - smoothstep(edge - 0.12, edge, r); vec2 q = vQ * 5.0; a = max(a, step(0.86, n2(q + 30.0)) * (1.0 - smoothstep(0.75, 0.98, r))); c *= 0.75 + 0.6 * smoothstep(0.55, 0.8, n2(vQ * 3.0 + 11.0)); }
+        a = clamp(a * vC.a, 0.0, 1.0); gl_FragColor = vec4(mix(fogC, c, far) * a, a); }` });
+  fx = new THREE.Mesh(g, mat); fx.frustumCulled = false; fx.visible = false; fx.renderOrder = 3; fx.at = at; scene.add(fx);
+}
+const outTo = (f, x, z) => { const a = f * Math.PI / 2, c = Math.cos(a), s = Math.sin(a); return [x * c + z * s, z * c - x * s]; };
+function quad(k, x, y, z, size, ax, ay, az, r, g, b, a) { if (fxN >= GUN.max) return; const i = fxN++ * 4, A = fx.at; A.aP.array[i] = x; A.aP.array[i + 1] = y; A.aP.array[i + 2] = z; A.aP.array[i + 3] = size; A.aV.array[i] = ax; A.aV.array[i + 1] = ay; A.aV.array[i + 2] = az; A.aV.array[i + 3] = a; A.aC.array[i] = r; A.aC.array[i + 1] = g; A.aC.array[i + 2] = b; A.aC.array[i + 3] = k; }
+/* a short-lived thing that flies: kind, birth, ms to live, place, speed, how it falls, size at birth and at the end, colour, strength */
+function bit(k, t, life, p, v, fall, s0, s1, c, a, land) { if (bits.length > 230) bits.shift(); bits.push({ k, t, life, x: p[0], y: p[1], z: p[2], vx: v[0], vy: v[1], vz: v[2], fall, s0, s1, c, a, land }); }
+function mark(t, x, z, size, c, a, grow = 1, dx = 0, dz = 0) { if (marks.length >= GUN.marks) marks.splice(Math.max(0, marks.findIndex((m) => m.size < 0.6)), 1); marks.push({ t, x, z, size, c, a, grow, dx, dz }); }
+const BLOOD = [0.36, 0.008, 0.012], WET = [0.24, 0.004, 0.008], DUST = [0.34, 0.31, 0.29], sway = (n) => (Math.random() - 0.5) * 2 * n;
+/* who is in the line: how many are drawn, and how many of those are still up */
+const lineUp = () => { const n = clamp(S.size || S.n || 6, 1, 18); return [n, Math.ceil(n * S.n / Math.max(1, S.size || S.n))]; };
+const marchAt = (p) => Math.max(11.2, 44 - 2.45 * p);
+function formAt(i, crewN, p) { const row = Math.floor(i / 2), colX = (i % 2 ? 0.75 : -0.75), k = clamp((p - 9) / 3.5, 0, 1), w = i - (crewN - 1) / 2; return [colX + (w * 0.72 - colX) * k, row * 1.15 * (1 - k) + Math.abs(w) * 0.42 * k + (i % 2) * 0.35]; }
+/* everyone who is out of the line has a record: shot by a turret, or running from the guards */
+function settleLine(p) {
+  const [crewN, still] = lineUp(); let out = 0; for (let i = 0; i < crewN; i++) if (fled[i]) out++;
+  for (let i = crewN - 1; i >= 0 && out < crewN - still; i--) if (!fled[i]) { fled[i] = { t: gameNow(), z: Math.min(44, marchAt(p) + formAt(i, crewN, p)[1]) }; out++; }
+}
+function openFire(hit) {
+  const now = gameNow(), p = raidClock(), [crewN, still] = lineUp(), up = [], down = []; let out = 0; lastFire = now;
+  for (let i = 0; i < crewN; i++) if (fled[i]) out++; else up.push(i);
+  // the nearest go down first
+  for (let n = crewN - still - out; n > 0 && up.length; n--) { const i = up.splice(Math.floor(Math.random() * Math.min(3, up.length)), 1)[0], [x, dz] = formAt(i, crewN, p); down.push(i); fled[i] = { shot: true, t: now, at: now + 1500, x, z: marchAt(p) + dz, stop: 11.2 + dz, back: Math.random() < 0.65 ? 1 : -1, twist: sway(1.3), hits: 0 }; }
+  const guns = turretsOn(), plan = []; for (let j = 0; j < guns; j++) for (let s = 0; s < GUN.rounds; s++) {
+    const t = j * 41 + s * GUN.gap + Math.random() * 18, q = { t: now + t, j, who: -1, hit: false, ram: false, dx: 0, dz: 0, on: false };
+    if (down.length && s > 1 && s % 3) { q.who = down[(j + Math.floor(s / 3)) % down.length]; q.hit = true; }
+    else { q.who = down.length ? down[(j + Math.floor(s / 3)) % down.length] : up.length ? up[(j * 3 + Math.floor(s / 3)) % up.length] : -1; q.ram = S.kind === 'ram' && Math.random() < 0.3; q.dx = sway(0.75) + (Math.random() < 0.5 ? 0.4 : -0.4); q.dz = sway(0.9) - 0.3; }
+    plan.push(q); }
+  if (streetSeen() && !document.hidden) rounds.push(...plan); gunfire(plan.map((q) => ({ t: (q.t - now) / 1000, j: q.j, hit: q.hit, ram: q.ram })), guns, down.length);
+}
+const streetSeen = () => floorNow < 7 && zoom < 0.98 || doorSel >= 0;
+function clearFire() { rounds.length = bits.length = marks.length = fled.length = 0; heat = 0; }
+/* where someone in the line is right now, whether or not they are about to fall */
+function whereIs(i, now) { const r = fled[i], n = lineUp()[0]; if (r && r.shot) return [r.x, r.down ? r.z : Math.max(Math.min(r.z, r.stop), r.z - 2.45 * (now - r.t) / 1000)]; const p = raidClock(), [x, dz] = formAt(i, n, p); return [x, marchAt(p) + dz]; }
+function strike(q, now, F) { // the round lands
+  const d = q.d, dir = [d[0] / q.len, d[1] / q.len, d[2] / q.len], e = q.to, near = doorSel >= 0 || street;
+  if (q.hit) {
+    const r = fled[q.who]; if (r && r.shot) { r.hits++; r.at = Math.min(r.at, now); }
+    bit(FXK.puff, now, 420, e, [dir[0] * 1.6, 0.5, dir[2] * 1.6], 0.2, 0.14, 0.62, BLOOD, 0.95); bit(FXK.puff, now, 260, e, [-dir[0] * 0.9, 0.3, -dir[2] * 0.9], 0.2, 0.1, 0.3, BLOOD, 0.85);
+    for (let i = 0; i < 9; i++) { const s = 1.2 + Math.random() * 3.4, v = [dir[0] * s + sway(1.1), 0.6 + Math.random() * 2.6, dir[2] * s + sway(1.1)], T = (v[1] + Math.sqrt(v[1] * v[1] + 2 * G * (e[1] - 0.04))) / G; bit(FXK.drop, now, T * 1000, e, v, 1, 0.03 + Math.random() * 0.035, 0.03, BLOOD, 1, i % 3 === 0 ? 0.09 + Math.random() * 0.12 : 0); }
+    if (r && r.hits < 3) mark(now + 160, e[0] + dir[0] * 1.1, e[2] + dir[2] * 1.1, 0.34 + Math.random() * 0.22, WET, 0.9, 0.12, dir[0] * 0.9, dir[2] * 0.9);
+  } else {
+    const c = [1, 0.62, 0.25]; bit(FXK.star, now, 80, e, [0, 0, 0], 0, 0.3, 0.16, c, 1); const n = q.ram ? 6 : 3;
+    for (let i = 0; i < n; i++) bit(FXK.line, now, 160 + Math.random() * 200, e, [dir[0] * 2 + sway(3), 1.5 + Math.random() * 3.5, dir[2] * (q.ram ? -2 : 2) + sway(3)], 1, 0.022, 0.01, c, 1);
+    if (!q.ram) { bit(FXK.puff, now, 750, e, [sway(0.3), 0.9, sway(0.3)], 0.15, 0.12, 0.52, DUST, 0.5); if (near) for (let i = 0; i < 3; i++) bit(FXK.drop, now, 420, e, [sway(1.6), 1.6 + Math.random() * 1.6, sway(1.6)], 1, 0.025, 0.02, [0.12, 0.11, 0.11], 1); mark(now, e[0], e[2], 0.1 + Math.random() * 0.07, [0.02, 0.02, 0.022], 0.85); }
+  }
+}
+function stepFire(F, now, dt, calm) {
+  fxN = 0; heat *= Math.pow(0.0006, dt);
+  for (let i = rounds.length - 1; i >= 0; i--) { const q = rounds[i]; if (now < q.t) continue; const m = muzzles[q.j];
+    if (!q.on) { q.on = true; if (now - q.t > 400 || !m.live) { rounds.splice(i, 1); continue; }
+      let to = q.who >= 0 ? whereIs(q.who, now) : [sway(2), marchAt(raidClock())], y = 0.04; if (q.hit) { y = 0.62 + sway(0.22); to = [to[0] + sway(0.08), to[1]]; } else if (q.ram && S.n >= 0) { to = [sway(0.15), ramAt + sway(1)]; y = 0.62; } else to = [to[0] + q.dx, to[1] + q.dz];
+      const a = outTo(m.f, m.x, m.z), b = outTo(F, to[0], to[1]); q.from = [a[0], m.y, a[1]]; q.to = [b[0], y, b[1]]; q.d = [b[0] - a[0], y - m.y, b[1] - a[1]]; q.len = Math.hypot(q.d[0], q.d[1], q.d[2]) || 1; q.t0 = now; m.at = now; heat = 1;
+      const c = [1, 0.72, 0.34]; bit(FXK.star, now, 60, q.from, [0, 0, 0], 0, 0.3 + Math.random() * 0.16, 0.2, c, 1); const u = 11 / q.len; bit(FXK.line, now, 55, [0, 1, 2].map((e) => q.from[e] + q.d[e] / q.len * 0.3), [q.d[0] * u, q.d[1] * u, q.d[2] * u], 0, 0.13, 0.05, c, 1); bit(FXK.glow, now, 90, q.from, [0, 0, 0], 0, 0.95, 0.6, [0.8, 0.42, 0.14], 0.6);
+      if (Math.random() < 0.4) bit(FXK.puff, now, 900, q.from, [q.d[0] / q.len * 0.7, 0.55, q.d[2] / q.len * 0.7], 0, 0.1, 0.55, [0.3, 0.3, 0.32], 0.26);
+      if (doorSel >= 0 || street) bit(FXK.drop, now, 620, [q.from[0] - q.d[0] / q.len * 0.5, m.y, q.from[2] - q.d[2] / q.len * 0.5], [sway(0.5) + q.d[0] / q.len * 0.5, 0.9, sway(0.5) + q.d[2] / q.len * 0.5], 1, 0.022, 0.022, [0.75, 0.5, 0.16], 1);
+    }
+    const gone = (now - q.t0) / 1000 * GUN.speed + 0.5; if (gone >= q.len) { strike(q, now, F); rounds.splice(i, 1); continue; }
+    q.show = gone;
+  }
+  // marks on the ground first, then what floats, then what shines
+  for (let i = marks.length - 1; i >= 0; i--) { const m = marks[i], age = now - m.t; if (age > GUN.stay) { marks.splice(i, 1); continue; } if (age < 0) continue; const g = m.grow < 1 ? 1 - (1 - m.grow) * Math.exp(-age / (m.size > 0.6 ? 1500 : 120)) : 1, L = m.lit || (m.lit = lampLight(m.x, Math.abs(m.z) > Math.abs(m.x) ? Math.abs(m.z) : Math.abs(m.x))); quad(FXK.mark, m.x, 0.05, m.z, m.size * g, m.dx * g, 0, m.dz * g, m.c[0] * (L[0] + heat * 0.4), m.c[1] * L[1], m.c[2] * L[2], m.a * clamp((GUN.stay - age) / 12000, 0, 1)); }
+  if (heat > 0.03 && !calm) { const [x, z] = outTo(F, 0, 10.4); quad(FXK.pool, x, 0.06, z, 5.5, 0, 0, 0, 0.55, 0.3, 0.1, heat * 0.55); }
+  for (let pass = 0; pass < 2; pass++) for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i], age = now - b.t; if ((b.k === FXK.puff) !== !pass) continue;
+    if (age >= b.life) { if (b.land) { const s = b.life / 1000; mark(now, b.x + b.vx * s, b.z + b.vz * s, b.land, WET, 0.9); } bits.splice(i, 1); continue; }
+    const s = age / 1000, k = age / b.life, y = Math.max(0.03, b.y + b.vy * s - G / 2 * b.fall * s * s), vy = b.vy - G * b.fall * s, flat = b.k === FXK.line ? 0.03 : b.k === FXK.drop ? 0.022 : 0;
+    quad(b.k, b.x + b.vx * s, y, b.z + b.vz * s, b.s0 + (b.s1 - b.s0) * (b.k === FXK.puff ? Math.sqrt(k) : k), b.vx * flat, vy * flat, b.vz * flat, b.c[0], b.c[1], b.c[2], b.a * (b.k === FXK.puff ? (1 - k) * (1 - k * 0.4) : b.k === FXK.drop ? 1 : 1 - k * k)); }
+  for (const q of rounds) if (q.show) { const u = q.show / q.len, L = Math.min(1.5, q.show / 2) / q.len, c = u - L; quad(FXK.line, q.from[0] + q.d[0] * c, q.from[1] + q.d[1] * c, q.from[2] + q.d[2] * c, 0.05, q.d[0] * L, q.d[1] * L, q.d[2] * L, 1, 0.6, 0.2, 1); }
+  fx.geometry.instanceCount = fxN; fx.visible = fxN > 0; if (fxN) for (const n in fx.at) fx.at[n].needsUpdate = true;
+}
 /* where in a raid we are, in seconds: 0 to 15 coming, then what they do at the doors. -1 when there is none */
 const AFTER = 12;
-const raidClock = () => { const part = clamp((performance.now() - tickAt) / 1000, 0, 1); return S.toll > 0 ? 14.9 : S.raid > 0 ? 15 - S.raid + part : S.after > 0 ? 15 + AFTER - S.after + (S.in && S.after <= AFTER - RAID.run ? 0 : part) : -1; };
-let jolt = 0, hits = 0; const fled = [];
+const raidClock = () => { const part = clamp((gameNow() - tickAt) / 1000, 0, 1); return S.toll > 0 ? 14.9 : S.raid > 0 ? 15 - S.raid + part : S.after > 0 ? 15 + AFTER - S.after + (S.in && S.after <= AFTER - RAID.run ? 0 : part) : -1; };
+let jolt = 0, hits = 0, quake = 0, gapNow = 3.7; const fled = [];
+/* one panel is torn off its rail and falls inward, the other is left hanging. They stay like that until repairs have got a third of the way */
+const broke = [0, 1, 2, 3].map(() => ({ on: false, t: -1e9 }));
+function burstDoor(f) {
+  const now = gameNow(), z = PLINTH / 2 + 0.2; broke[f].on = true; broke[f].t = now; if (!streetSeen()) return; if (!reduceMotion.matches) quake = 1;
+  const at = (x, y, zz) => { const [a, b] = outTo(f, x, zz); return [a, y, b]; }, fly = (x, y, zz) => { const [a, b] = outTo(f, x, zz); return [a, y, b]; };
+  bit(FXK.glow, now, 180, at(0, 1.1, z + 0.3), [0, 0, 0], 0, 2.6, 1.4, [1, 0.6, 0.25], 0.9);
+  for (let i = 0; i < 26; i++) bit(FXK.line, now, 260 + Math.random() * 420, at(sway(0.9), 0.5 + Math.random() * 1.6, z), fly(sway(5), 1 + Math.random() * 4.5, 1 + Math.random() * 4.5), 1, 0.03, 0.012, [1, 0.66, 0.28], 1);
+  for (let i = 0; i < 30; i++) { const y = 0.3 + Math.random() * 1.9, vy = 0.8 + Math.random() * 3.4, T = (vy + Math.sqrt(vy * vy + 2 * G * y)) / G; bit(FXK.drop, now, T * 1000 + 900, at(sway(1.6), y, z), fly(sway(2.6), vy, sway(2.4) + (i % 2 ? 1.6 : -2.4)), 1, 0.03 + Math.random() * 0.075, 0.03, [[0.36, 0.25, 0.05], [0.05, 0.05, 0.055], [0.3, 0.3, 0.31]][i % 3], 1); }
+  for (let i = 0; i < 9; i++) bit(FXK.puff, now + i * 25, 1300 + Math.random() * 900, at(-2.4 + i * 0.6, 0.35 + Math.random() * 0.5, z), fly(sway(0.5), 0.45 + Math.random() * 0.5, 0.5 + sway(0.6)), 0, 0.35, 1.25, DUST, 0.62);
+  for (let i = 0; i < 6; i++) bit(FXK.puff, now + 640, 1100, at(0.3 + i * 0.5, 0.15, z - 0.6 - (i % 3) * 0.7), fly(sway(0.8), 0.5, sway(0.8)), 0, 0.25, 0.95, DUST, 0.6); // the panel lands
+}
+function stepDoors(dt, k) {
+  const z0 = PLINTH / 2 + 0.1, now = gameNow(); gapNow += ((S.doors || broken() ? 3.7 : 1.3) - gapNow) * k;
+  doorPanels.forEach((p, i) => { const f = i >> 1, side = p.userData.s, at = S.door[f], b = broke[f]; if (at <= 0) b.on = true; else if (at >= 35) b.on = false; p.rotation.order = 'YXZ';
+    if (b.on) { const s = (now - b.t) / 1000, whole = clamp(at / 35, 0, 1);
+      if (side > 0) { const u = clamp((s - 0.1) / 0.55, 0, 1), hop = s > 0.65 && s < 0.95 ? Math.sin((s - 0.65) / 0.3 * Math.PI) * 0.09 : 0, lie = (u * u * 1.5 - hop) * (1 - whole); p.rotation.set(-lie, -0.16 * u * (1 - whole), 0.05 * u); p.position.set(1.3 + 0.25 * u, 1.2 * Math.cos(lie) + 0.09 * Math.sin(lie), z0 - 1.2 * Math.sin(lie) - 0.15 * u); }
+      else { const u = clamp(s / 0.32, 0, 1), e = u * (2 - u) * (1 - whole), swingy = s < 2.6 ? Math.sin(s * 9) * 0.05 * Math.exp(-s * 1.6) : 0; p.rotation.set(0.05 * e, 0, 0.19 * e + swingy); p.position.set(-1.3 - 1.75 * e, 1.2 - 0.1 * e, z0 + 0.1 * e); } return; }
+    const w = S.doors ? 0 : 1 - at / 100, tx = side * (S.doors ? 3.7 : 1.3 + 0.05 * w); p.position.x += (tx - p.position.x) * k; p.position.y = 1.2; p.position.z = z0 - 0.05 * w - (f === S.raidFace ? 0.09 * jolt : 0); p.rotation.set(-0.02 * w, side * 0.035 * w, side * 0.012 * w); });
+}
+/* dents, near where the panels meet: panel, across, up, size, lean */
+const DENTS = [[1, -0.8, 0.62, 0.72, 0.3], [0, 0.65, 0.5, 0.62, -0.4], [1, -0.25, 1.08, 0.5, -0.2], [0, 0.95, 1.0, 0.7, 0.5], [1, -0.95, 1.5, 0.52, 0.8], [0, 0.3, 1.6, 0.56, -0.7]];
 function stepStreet(dt) {
-  streetU.gap.value = clamp((doorPanels[1].position.x - 1.3) / 2.4, 0, 1); const el = Math.hypot(cam.position.x, cam.position.z) || 1; streetU.eye.value.set(cam.position.x / el, cam.position.z / el);
+  streetU.gap.value = clamp((gapNow - 1.3) / 2.4, 0, 1); const el = Math.hypot(cam.position.x, cam.position.z) || 1; streetU.eye.value.set(cam.position.x / el, cam.position.z / el);
   stepLifts(dt); stepGate(dt); const raidP = raidClock(), calm = reduceMotion.matches; quiet = raidP >= 0 && raidP < 15 + AFTER - 2 ? 1 : 0; jolt = Math.max(0, jolt - dt * 6);
   const flood = raidP >= 0 && raidP < 24 && !S.blackout && tally().sec > 0 ? 1 : 0, a0 = (S.raidFace || 0) * Math.PI / 2; streetU.flood.value.set(Math.sin(a0), Math.cos(a0), flood);
   // the ram is heard even when nobody is looking
-  if (raidP >= 15 && !S.afterOpen && S.kind === 'ram') { const a = raidP - 15, n = a > 3 ? 3 : a > 1.9 ? 2 : a > 0.8 ? 1 : 0; if (n > hits) { hits = n; if (a < 4) { play(S.door[S.raidFace] < 50 ? 'ramlow' : 'ram'); if (!calm) jolt = 1; } } } else hits = 0;
-  const seen = floorNow < 7 && zoom < 0.98 || doorSel >= 0; propsMesh.visible = floorNow < 14;
-  if (!seen) { for (const m of [strollers.mesh, raiders.mesh, wardens.mesh, gear, haulers.mesh, cars.mesh]) m.visible = false; return; }
+  if (raidP >= 15 && !S.afterOpen && S.kind === 'ram') { const a = raidP - 15, n = a > 3 ? 3 : a > 1.9 ? 2 : a > 0.8 ? 1 : 0; if (n > hits) { hits = n; if (a < 4) { play(S.door[S.raidFace] < 50 ? 'ramlow' : 'ram'); if (!calm) jolt = 1; if (streetSeen()) { const now = gameNow(); for (let i = 0; i < 9; i++) { const [x, z] = outTo(S.raidFace, sway(0.3), 8.4), [vx, vz] = outTo(S.raidFace, sway(3), 0.6 + Math.random() * 2); bit(FXK.line, now, 260, [x, 0.55, z], [vx, 0.8 + Math.random() * 2.4, vz], 1, 0.022, 0.01, [1, 0.62, 0.25], 1); } for (let i = 0; i < 3; i++) { const [x, z] = outTo(S.raidFace, (i - 1) * 0.9, 8.4); bit(FXK.puff, now, 800, [x, 0.4 + i * 0.3, z], [sway(0.4), 0.5, sway(0.4)], 0, 0.2, 0.7, DUST, 0.45); } } } } } else if (raidP >= 15 && S.sealed && S.n > 0) { const a = raidP - 15, n = a > 5 ? 4 : a > 4.4 ? 3 : a > 3.6 ? 2 : a > 3 ? 1 : 0; if (n > hits) { hits = n; if (n < 4) play('pry'); } } else hits = 0;
+  const seen = streetSeen(); propsMesh.visible = floorNow < 14;
+  if (!seen) { rounds.length = bits.length = 0; for (const m of [fx, strollers.mesh, raiders.mesh, wardens.mesh, gear, haulers.mesh, cars.mesh]) m.visible = false; return; }
   const front = ((Math.round((ang - YAW) / (Math.PI / 2)) % 4) + 4) % 4, away = (f) => ((f - front + 4) % 4) === 2;
   // traffic: cars on the outer lane, haulers on the inner one, which stop at the delivery bay or wait there while the doors are shut
   let n = 0; for (const c of cars.list) { if (quiet && raidP > 1) c.on = false; else if (!c.on && !quiet) { c.on = true; c.u = ((front + 2) % 4 + 0.5) * ROAD.far * 2 + c.v; } if (!calm) c.u -= c.v * dt; if (c.on || raidP < 5 && raidP >= 0) onRing(cars.mesh.instanceMatrix.array, n++, c.u, ROAD.far, true); }
@@ -2254,31 +2407,39 @@ function stepStreet(dt) {
   sendAll(strollers, n);
   // the raid
   n = 0; if (raidP >= 0) {
-    const F = S.raidFace || 0, crewN = clamp(S.size || S.n || 6, 1, 18), still = Math.ceil(crewN * S.n / Math.max(1, S.size || S.n)), wall = S.kind === 'climb', a = raidP - 15, open = a >= 0 && S.afterOpen, loot = S.afterLoot || 0;
-    const form = (i) => { const row = Math.floor(i / 2), colX = (i % 2 ? 0.75 : -0.75), k = clamp((raidP - 9) / 3.5, 0, 1), w = i - (crewN - 1) / 2; return [colX + (w * 0.72 - colX) * k, row * 1.15 * (1 - k) + Math.abs(w) * 0.42 * k + (i % 2) * 0.35]; };
-    const lead = Math.max(11.2, 44 - 2.45 * raidP);
-    if (raidP < 1) fled.length = 0;
-    for (let i = 0; i < crewN; i++) { if (i < still) fled[i] = null; const [fx, fz] = form(i), late = (i * 5 % crewN) * 0.13; let x = fx, z = lead + fz, way = Math.PI, stride = lead > 11.3 ? 0.42 : 0, hide = false, carry = false;
-      if (i >= still) { // turned back by a turret or a guard: drops out of line and runs for it
-        const now = performance.now(), fl = fled[i] = fled[i] || { t: now, z: Math.min(z, 44) }, go = (now - fl.t) / 1000; if (go > 9) continue; x = fx + (i % 2 ? 1 : -1) * Math.min(1.6, go); z = fl.z + go * 5; way = 0; stride = 0.5; }
+    const F = S.raidFace || 0, crewN = lineUp()[0], wall = S.kind === 'climb', burst = S.afterOpen && gameNow() - broke[F].t < 14000, a = raidP - 15 - (burst ? 0.6 : 0), open = a >= 0 && S.afterOpen, loot = S.afterLoot || 0, now = gameNow(), sink = clamp((raidP - 24.4) / 2, 0, 1) * 0.32; let rank = -1;
+    const lead = marchAt(raidP), warm = calm ? 0 : heat * 0.5;
+    if (raidP < 1) fled.length = 0; settleLine(raidP);
+    for (let i = 0; i < crewN; i++) { const [fx0, fz] = formAt(i, crewN, raidP), fx = fx0, late = (i * 5 % crewN) * 0.13, rec = fled[i]; let x = fx, z = lead + fz, way = Math.PI, stride = lead > 11.3 ? 0.42 : 0, hide = false, carry = false, high = 0.03; if (!rec) rank++;
+      if (rec && rec.shot) { // hit: they walk on until the round lands, then go down and stay down
+        if (now >= rec.at && !rec.down) { [x, z] = whereIs(i, now); rec.down = true; rec.x = x; rec.z = z; rec.at = now; const q = outTo(F, x + Math.sin(rec.twist) * 0.4, z + rec.back * 0.55); mark(now + 450, q[0], q[1], 0.62 + Math.random() * 0.16, WET, 0.95, 0.1); }
+        [x, z] = whereIs(i, now); const s = rec.down ? (now - rec.at) / 1000 : 0, t = clamp((s - 0.1) / 0.5, 0, 1), lean = rec.down ? (s < 0.1 ? s * 3 : 0.3 * (1 - t) * rec.back + 1.5 * t * t) * (s < 0.1 ? 1 : rec.back) : 0;
+        if (!rec.down) walker(raiders, n, F, x, z, way, z > rec.stop + 0.05 ? 0.42 : 0); else { stand(raiders.mesh.instanceMatrix.array, n, F, x, 0.03 + 0.12 * t * t + 0.05 * Math.sin(clamp((s - 0.6) / 0.16, 0, 1) * Math.PI) - sink, z + 0.25 * Math.min(1, s * 4) * rec.back * (1 - t), way + rec.twist * t, 1, 1, 1, lean); raiders.at.iAnim.array[n * 3 + 1] = 0; raiders.at.iLit.array.set(lampLight(x, z), n * 3); }
+        raiders.at.iLit.array[n * 3] += warm; raiders.at.iLit.array[n * 3 + 1] += warm * 0.6; n++; if (!rec.down) box(F, x, 0.95, z - 0.09, 0.05, 0.05, 0.05, 0xf4fbff, way); continue; }
+      if (rec) { // turned back by the guards: drops out of line and runs for it
+        const go = (now - rec.t) / 1000; if (go > 9) continue; x = fx + (i % 2 ? 1 : -1) * Math.min(1.6, go); z = rec.z + go * 5; way = 0; stride = 0.5; }
+      else if (a >= 0 && wall && S.sealed) { const X = (i % 2 ? 1 : -1) * (1.5 + (i >> 1) % 3 * 1.7), c = a - late, inn = clamp(c / 1.5, 0, 1), up = clamp((c - 1.5) / 1.4, 0, 1) - clamp((c - 5) / 0.8, 0, 1), out = c - 5.8; stride = c < 5.8 ? (up > 0.98 ? 0.1 : 0.5) : 0.5; high = 0.03 + up * (1.75 + (i % 3) * 0.12) + (up > 0.98 ? Math.sin(now / 45 + i * 2) * 0.02 : 0);
+        x = fx + (X - fx) * inn; z = out < 0 ? 11.2 + fz + (8.5 - 11.2 - fz) * inn : 8.5 + out * 4.8; if (out >= 0) way = 0;
+        if (up > 0.98 && dt && !calm && Math.random() < dt * 2.5) { const q = outTo(F, x, z - 0.2); for (let e = 0; e < 4; e++) bit(FXK.line, now, 240, [q[0], high + 0.85, q[1]], [sway(2), 0.5 + Math.random() * 1.6, sway(2)], 1, 0.02, 0.01, [1, 0.62, 0.25], 1); } }
       else if (a >= 0 && wall) { const X = (i % 2 ? 1 : -1) * (1.5 + (i >> 1) % 3 * 1.7), inn = clamp((a - late) / 1.6, 0, 1), out = a - 4 - late; stride = 0.5;
         if (out < 0) { x = fx + (X - fx) * inn; z = 11.2 + fz + (8.4 - 11.2 - fz) * inn; hide = inn >= 1; } else { x = X; z = 8.4 + out * 4.8; way = 0; } }
       else if (a >= 0 && open) { const inn = clamp((a - late) / 1.6, 0, 1), out = a - 4 - late; stride = 0.5; const dx = clamp(fx, -1.7, 1.7), sideX = (i % 2 ? 1 : -1);
-        if (out < 0) { x = fx + (dx - fx) * Math.min(1, inn * 1.6); z = 11.2 + fz + (7 - 11.2 - fz) * inn; if (inn >= 1) { const s = clamp((a - late - 1.6) / 0.9, 0, 1); x = dx + (sideX * 4.4 - dx) * s; way = sideX * Math.PI / 2; hide = s >= 1; } }
-        else { const s = clamp(out / 0.7, 0, 1); x = sideX * 4.4 + (dx - sideX * 4.4) * s; z = 7 + Math.max(0, out - 0.7) * 4.8; way = s < 1 ? -sideX * Math.PI / 2 : 0; carry = i < loot; } }
-      else if (a >= 0) { if (a < 3.6 && S.kind === 'ram') { stride = 0.06; const by = Math.sin(raidP * 9 + i * 2) * 0.03; z = 10.6 + fz * 0.8 + by; if (i < 2) { x = (i ? 0.55 : -0.55); z = 9.9 + swing(a); stride = 0.3; } } else { const back = a - 3.6 - late * 0.6; if (back > 0) { way = 0; stride = 0.5; z += back * 4.6; } } }
-      if (hide || z > 50) continue; walker(raiders, n, F, x, z, way, stride, stride > 0.45 ? -0.12 : 0); n++;
-      const hx = Math.sin(way), hz = Math.cos(way); box(F, x + hx * 0.09, 0.95, z + hz * 0.09, 0.05, 0.05, 0.05, 0xf4fbff, way); if (carry) box(F, x + hx * 0.2, 0.62, z + hz * 0.2, 0.34, 0.26, 0.3, [0x9a7440, 0x5f7a78, 0x8a5030][i % 3], way); }
+        if (out < 0) { const x0 = burst && rank < 2 ? (rank ? 0.55 : -0.55) : fx, zz = burst ? 10.6 + fz * 0.8 : 11.2 + fz; x = x0 + (dx - x0) * Math.min(1, inn * 1.6); z = zz + (7 - zz) * inn; if (inn >= 1) { const s = clamp((a - late - 1.6) / 0.9, 0, 1); x = dx + (sideX * 4.4 - dx) * s; way = sideX * Math.PI / 2; hide = s >= 1; } }
+        else { const s = clamp(out / 0.7, 0, 1); x = sideX * 4.4 + (dx - sideX * 4.4) * s; z = 7 + Math.max(0, out - 0.7) * 4.8; way = s < 1 ? -sideX * Math.PI / 2 : 0; carry = rank < loot; } }
+      else if (a >= 0) { if (a < 3.6 && S.kind === 'ram') { stride = 0.06; const by = Math.sin(raidP * 9 + i * 2) * 0.03; z = 10.6 + fz * 0.8 + by; if (rank < 2) { const k = clamp(a / 0.4, 0, 1); x += ((rank ? 0.55 : -0.55) - x) * k; z += (9.9 + swing(a) - z) * k; stride = 0.3; } } else { const back = a - 3.6 - late * 0.6; if (back > 0) { way = 0; stride = 0.5; z += back * 4.6; } } }
+      if (burst && a < 0) { x = rank < 2 ? (rank ? 0.55 : -0.55) : fx; z = 10.6 + fz * 0.8; stride = 0; }
+      if (hide || z > 50) continue; walker(raiders, n, F, x, z, way, stride, stride > 0.45 && high < 0.1 ? -0.12 : 0, high); raiders.at.iLit.array[n * 3] += warm; raiders.at.iLit.array[n * 3 + 1] += warm * 0.6; n++;
+      const hx = Math.sin(way), hz = Math.cos(way); box(F, x + hx * 0.09, 0.92 + high, z + hz * 0.09, 0.05, 0.05, 0.05, 0xf4fbff, way); if (carry) box(F, x + hx * 0.2, 0.62, z + hz * 0.2, 0.34, 0.26, 0.3, [0x9a7440, 0x5f7a78, 0x8a5030][i % 3], way); }
     // the ram: a girder on a sled, dragged in and left to swing
-    if (wall) { if (a > 0.8 && a < 7) for (const X of [-4.9, -1.5, 1.5, 4.9]) box(F, X, 7.4, 8.24, 0.05, 14.8, 0.05, 0x8a7a5a); }
-    else if (S.kind === 'toll') { const tz = (S.n > 0 ? Math.max(10.2, lead - 1) : 99) + (a > 0 ? a * 4 : 0); if (tz < 50) { for (let i = 0; i < 7; i++) box(F, i * 0.62 - 1.86, 0.72, tz, 0.08, 0.16, 0.6, i % 2 ? 0xd8d2c0 : 0xb03020); for (const X of [-1.9, 1.9]) box(F, X, 0.36, tz, 0.3, 0.72, 0.14, 0x4a4a50); box(F, 0, 0.98, tz, 0.12, 0.12, 0.2, ticks % 2 ? 0xffa02e : 0x5a3a14); } }
-    const gone = a >= 0 && !open && a > 3.6 ? (a - 3.6) * 4.4 : 0, rz = a >= 0 && !open && a < 3.6 ? 9.6 + swing(a) : a >= 0 ? 11 + gone + (open ? Math.max(0, a - 6.6) * 5 : 0) : lead + 1.2;
-    if (S.kind === 'ram' && rz < 50) { box(F, 0, 0.5, rz, 2.3, 0.2, 0.26, 0x6a4030); box(F, 0, 0.62, rz, 2.3, 0.05, 0.36, 0x8a5a40); box(F, 0, 0.5, rz - 1.14, 0.18, 0.36, 0.4, 0x9a9a9a); box(F, 0, 0.14, rz + 0.1, 1.7, 0.08, 0.66, 0x3c3c40); for (const q of [-0.5, 0.5]) box(F, 0, 0.3, rz + q, 0.08, 0.34, 0.5, 0x4a4a50); }
+    if (wall) { if (a > 0.8 && a < 7 && S.n > 0) for (const X of [-4.9, -3.2, -1.5, 1.5, 3.2, 4.9]) box(F, X, S.sealed ? 1.5 : 7.4, 8.24, 0.05, S.sealed ? 3 : 14.8, 0.05, 0x8a7a5a); }
+    else if (S.kind === 'toll') { const tz = S.n > 0 ? tollAt = Math.max(10.2, lead - 1) + (a > 0 ? a * 4 : 0) : tollAt, dn = S.n > 0 ? 0 : sink * 4; if (tz < 50) { for (let i = 0; i < 7; i++) box(F, i * 0.62 - 1.86, 0.72 - dn, tz, 0.08, 0.16, 0.6, i % 2 ? 0xd8d2c0 : 0xb03020); for (const X of [-1.9, 1.9]) box(F, X, 0.36 - dn, tz, 0.3, 0.72, 0.14, 0x4a4a50); box(F, 0, 0.98 - dn, tz, 0.12, 0.12, 0.2, ticks % 2 ? 0xffa02e : 0x5a3a14); } }
+    const gone = a >= 0 && !open && a > 3.6 ? (a - 3.6) * 4.4 : 0, rz = a >= 0 && !open && a < 3.6 ? 9.6 + swing(a) : a >= 0 ? 11 + gone + (open ? Math.max(0, a - 6.6) * 5 : 0) : lead + 1.2, left = S.n <= 0, rg = left || burst ? ramAt : rz, dy = left ? sink * 3 : 0; if (!left) ramAt = a >= 0 || burst ? ramAt + ((burst && a < 0 ? 9.8 : rz) - ramAt) * Math.min(1, dt * 9) : rz; // with nobody left to drag it, the ram stays where it stopped
+    if (S.kind === 'ram' && rg < 50) { box(F, 0, 0.5 - dy, rg, 2.3, 0.2, 0.26, 0x6a4030); box(F, 0, 0.62 - dy, rg, 2.3, 0.05, 0.36, 0x8a5a40); box(F, 0, 0.5 - dy, rg - 1.14, 0.18, 0.36, 0.4, 0x9a9a9a); box(F, 0, 0.14 - dy, rg + 0.1, 1.7, 0.08, 0.66, 0x3c3c40); for (const q of [-0.5, 0.5]) box(F, 0, 0.3 - dy, rg + q, 0.08, 0.34, 0.5, 0x4a4a50); }
     if (jolt > 0.4) for (let i = 0; i < 9; i++) { const q = 1 - jolt, u = i * 2.4; box(F, Math.sin(u) * q * 1.6, 0.5 + Math.cos(u * 1.7) * q * 0.9, 8.35 + q * 0.8, 0.05, 0.05, 0.05, 0xffd890); }
   }
-  sendAll(raiders, n); n = 0;
+  sendAll(raiders, n); n = 0; stepFire(S.raidFace || 0, gameNow(), dt, calm);
   if (S.assize > 0) { // six in two files, a lamp on every second staff
-    const p = CREWS.assize - S.assize + clamp((performance.now() - tickAt) / 1000, 0, 1), F = S.assizeFace || 0, inn = p < CREWS.assize - CREWS.inside + 0.5;
+    const p = CREWS.assize - S.assize + clamp((gameNow() - tickAt) / 1000, 0, 1), F = S.assizeFace || 0, inn = p < CREWS.assize - CREWS.inside + 0.5;
     for (let i = 0; i < 6; i++) { const row = Math.floor(i / 2) * 1.3, x = i % 2 ? 0.6 : -0.6, z = inn ? 37 - p * 3 + row : 7 + (p - (CREWS.assize - CREWS.inside) - 0.5) * 3.4 - row; if (z < 7.1 || z > 46) continue; const way = inn ? Math.PI : 0, hx = i % 2 ? 0.24 : -0.24;
       walker(wardens, n++, F, x, z, way, 0.3); box(F, x + hx, 0.72, z, 0.035, 1.44, 0.035, 0x2a2420); box(F, x + hx, 1.5, z, 0.1, 0.13, 0.1, i % 2 ? 0xeaf6ff : 0xc08040); }
   }
@@ -2317,7 +2478,8 @@ const SOUNDS = {
   caught:  { alert: 7, tones: [['sine', 70, 44, 0, 0.3, 0.4], ['triangle', 392, 392, 0.3, 0.12, 0.13], ['triangle', 523, 523, 0.44, 0.12, 0.13], ['triangle', 784, 784, 0.58, 0.34, 0.13]] },
   taken:   { alert: 7, tones: [['triangle', 349, 349, 0, 0.3, 0.14, 1200], ['triangle', 262, 255, 0.34, 0.6, 0.14, 1200]] },
   home:    { alert: 3, tones: [['triangle', 262, 262, 0, 0.7, 0.08], ['triangle', 330, 330, 0.1, 0.7, 0.08], ['triangle', 392, 392, 0.2, 0.8, 0.09]] },
-  turret:  { tones: [['square', 170, 60, 0, 0.09, 0.2, 900], ['sine', 90, 50, 0, 0.14, 0.25]], hiss: [[3000, 700, 0, 0.09, 0.16]] },
+  doorbreak: { tones: [['sine', 66, 27, 0, 0.75, 0.6], ['sawtooth', 150, 48, 0, 0.4, 0.22, 520], ['triangle', 415, 372, 0.02, 0.5, 0.1], ['triangle', 633, 588, 0.03, 0.34, 0.07], ['sine', 84, 38, 0.62, 0.35, 0.5], ['triangle', 296, 270, 0.63, 0.4, 0.1]], hiss: [[4200, 350, 0, 0.45, 0.34], [2200, 250, 0.62, 0.3, 0.24], [5200, 2600, 0.12, 0.7, 0.05, 'highpass', 0.7]] },
+  pry:     { tones: [['square', 640, 430, 0, 0.1, 0.09, 2200], ['triangle', 300, 190, 0.02, 0.22, 0.16]], hiss: [[3600, 1400, 0, 0.08, 0.16, 'bandpass', 1.2], [2400, 900, 0.16, 0.12, 0.09, 'bandpass', 1.2]] },
   horn:    { alert: 6, tones: [['sawtooth', 98, 98, 0, 0.5, 0.16, 500], ['sawtooth', 87, 85, 0.6, 0.8, 0.16, 500]] },
   debt:    { alert: 5, tones: [['triangle', 220, 220, 0, 0.16, 0.14, 900], ['triangle', 208, 208, 0.2, 0.16, 0.14, 900], ['triangle', 165, 160, 0.4, 0.45, 0.14, 900]] },
   ramlow:  { tones: [['sine', 70, 32, 0, 0.42, 0.55], ['triangle', 150, 80, 0, 0.18, 0.14]], hiss: [[1800, 300, 0, 0.16, 0.22]] },
@@ -2400,7 +2562,7 @@ function makeSound(ctx, out, noise, s, at) {
 const soundLen = (s) => Math.max(...[...(s.tones || []).map((a) => a[3] + a[4]), ...(s.hiss || []).map((a) => a[2] + a[3])]);
 /* browsers only allow sound after a tap or key, so everything starts there */
 function wakeSound() {
-  if (muted) return;
+  if (muted || S.paused) return;
   if (ac) { if (ac.state !== 'running' && ac.resume) ac.resume().catch(() => {}); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   try {
@@ -2414,26 +2576,57 @@ function wakeSound() {
 }
 function setBeds() { if (beds) beds.rain.setTargetAtTime(AMB[ambScene()][5] || 0.012, ac.currentTime, 0.5); }
 function ambTick() { if (!ac || muted || ac.state !== 'running') return; clubTick(); ambSecond(ac, beds.amb, noiseBuf, ac.currentTime + 0.05, ambScene(), Math.min(1, S.res / 60), !!S.blackout, attack()); }
-function play(name) {
+function play(name, wait = 0) {
   if (!ac || muted || ac.state !== 'running') return; const s = SOUNDS[name], t = ac.currentTime;
   if (name === 'tap') { if (t - lastTap < 0.06) return; lastTap = t; }
   if (s.alert) { // one alert at a time: a more pressing one goes first, a lesser one waits its turn or is dropped
     if (t < alertEnd && s.alert <= alertRank) { if (!nextAlert || SOUNDS[nextAlert.name].alert < s.alert) nextAlert = { name, by: t + 4 }; return; }
-    alertEnd = t + soundLen(s) + 0.35; alertRank = s.alert;
+    alertEnd = t + wait + soundLen(s) + 0.35; alertRank = s.alert;
     clubBus.duck.setTargetAtTime(0.3, t, 0.05); clubBus.duck.setTargetAtTime(1, alertEnd, 0.4); // the music steps back for an alert
   }
-  makeSound(ac, master, noiseBuf, s, t + 0.01);
+  makeSound(ac, master, noiseBuf, s, t + 0.01 + wait);
 }
 function setMuted(m) {
   muted = m; try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch (e) { /* only for this visit */ }
   if (!m) wakeSound(); if (ac) { const t = ac.currentTime; master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(m ? 0 : 0.55, t, 0.04); } drawMute(); if (!m) play('tap');
 }
 function drawMute() { const b = $('mute'); b.setAttribute('aria-pressed', String(muted)); b.setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off'); b.classList.toggle('off', muted); }
+/* ---------- gunfire: worked out once as short recordings, then played a round at a time ----------
+   A shot is a crack, a blast that darkens as it dies, a thump, the bolt closing, and what comes back off the buildings. */
+let gunBus = null; const shots = { gun: [], grit: [], whine: null, ping: null, flesh: null, fall: null, left: null };
+/* they are made two a second while the raiders are still far off, so the first burst never holds up the picture */
+function makeShots(most) {
+  const sr = ac.sampleRate, two = Math.PI * 2, tape = (len, fn) => { const b = ac.createBuffer(1, Math.ceil(len * sr), sr), d = b.getChannelData(0); let top = 0.001; const f = fn(); for (let i = 0; i < d.length; i++) { d[i] = f(i / sr) * Math.min(1, (len - i / sr) / 0.02); top = Math.max(top, Math.abs(d[i])); } for (let i = 0; i < d.length; i++) d[i] /= top; return b; };
+  const low = () => { let y = 0; return (x, hz) => (y += (x - y) * Math.min(1, two * hz / sr)); }, nz = () => Math.random() * 2 - 1, die = (t, s) => t < 0 ? 0 : Math.exp(-t / s);
+  const gun = (k) => () => { const a = low(), b = low(), c = low(); let ph = 0; return (t) => { ph += two * (58 + 130 * die(t, 0.018)) * k / sr; const n = nz(); return Math.tanh(1.5 * (n * die(t, 0.004) + a(n, 700 + 4200 * die(t, 0.03)) * 2.3 * die(t, 0.04) + Math.sin(ph) * 0.95 * die(t, 0.05) + (t > 0.05 ? nz() * 0.16 * die(t - 0.05, 0.005) : 0) + b(n, 900) * (t > 0.085 ? 1.1 * die(t - 0.085, 0.05) : 0) + c(n, 520) * 0.5 * (1 - die(t, 0.03)) * die(t, 0.17))); }; };
+  const grit = (k) => () => { const a = low(); return (t) => { const n = nz(); return (n - a(n, 900)) * die(t, 0.011) + (Math.random() < 0.05 * die(t, 0.09) ? nz() * 0.7 : 0) * k; }; };
+  const jobs = {
+    gun0: () => shots.gun.push(tape(0.6, gun(0.94))), gun1: () => shots.gun.push(tape(0.6, gun(1))), gun2: () => shots.gun.push(tape(0.6, gun(1.07))), grit0: () => shots.grit.push(tape(0.24, grit(1))), grit1: () => shots.grit.push(tape(0.24, grit(1.4))),
+    whine: () => (shots.whine = tape(0.42, () => { let ph = 0; return (t) => { ph += two * (900 + 2300 * die(t, 0.16)) / sr; return Math.sin(ph + Math.sin(ph * 0.503) * 1.2) * die(t, 0.11) * Math.min(1, t / 0.006); }; })),
+    ping: () => (shots.ping = tape(0.36, () => (t) => Math.sin(two * 1870 * t) * die(t, 0.09) + 0.7 * Math.sin(two * 2954 * t) * die(t, 0.06) + 0.5 * Math.sin(two * 4312 * t) * die(t, 0.04) + nz() * 0.8 * die(t, 0.004))),
+    flesh: () => (shots.flesh = tape(0.2, () => { const a = low(), b = low(); let ph = 0; return (t) => { ph += two * (62 + 90 * die(t, 0.02)) / sr; return a(nz(), 620) * 2.4 * die(t, 0.028) + Math.sin(ph) * 0.8 * die(t, 0.04) + b(nz(), 1900) * 0.7 * (t > 0.022 ? die(t - 0.022, 0.03) : 0); }; })),
+    fall: () => (shots.fall = tape(0.4, () => { const a = low(); let ph = 0; return (t) => { ph += two * (48 + 40 * die(t, 0.03)) / sr; return Math.sin(ph) * die(t, 0.07) + a(nz(), 420) * 1.6 * die(t, 0.06) + (t > 0.13 ? a(nz(), 420) * 0.9 * die(t - 0.13, 0.04) : 0); }; }))
+  };
+  if (!shots.left) { shots.left = Object.keys(jobs);
+    gunBus = { in: ac.createGain(), wall: ac.createBiquadFilter() }; gunBus.wall.type = 'lowpass'; gunBus.wall.Q.value = 0.5; gunBus.in.connect(gunBus.wall); gunBus.wall.connect(master); }
+  for (const n of shots.left.splice(0, most)) jobs[n]();
+}
+/* how loud it is where the camera is, and how much of it the walls let through */
+function gunRoom() { const s = ambScene(); if (s === 'street' || s === 'hall') return [1, 15000]; if (s !== 'tower') return [0.42, 750]; const up = clamp((floorNow - 2) / 14, 0, 1); return [0.85 - 0.45 * up, 11000 * Math.pow(0.16, up)]; }
+function gunfire(list, guns, down) {
+  if (!ac || muted || ac.state !== 'running' || !guns) return; makeShots(9); const [loud, wall] = gunRoom(), t = ac.currentTime + 0.02; gunBus.in.gain.setTargetAtTime(loud, t, 0.02); gunBus.wall.frequency.setTargetAtTime(wall, t, 0.02);
+  if (t > alertEnd) { clubBus.duck.setTargetAtTime(0.28, t, 0.03); clubBus.duck.setTargetAtTime(1, t + 1.05, 0.35); } // the music steps back for the guns
+  const pan = [0, 1, 2, 3].map((j) => { if (!ac.createStereoPanner) return gunBus.in; const p = ac.createStereoPanner(); p.pan.value = (j % 2 ? 1 : -1) * (0.18 + (j >> 1) * 0.3); p.connect(gunBus.in); return p; });
+  const put = (buf, at, gain, j) => { const b = ac.createBufferSource(), g = ac.createGain(); b.buffer = buf; b.playbackRate.value = 0.95 + Math.random() * 0.1; g.gain.value = gain * (0.85 + Math.random() * 0.3); b.connect(g); g.connect(pan[j]); b.start(t + at); };
+  const each = 0.6 / Math.sqrt(guns); let n = 0; for (const q of list) { put(any(shots.gun), q.t, each, q.j); const land = q.t + 0.19; // about how long a round is in the air
+    if (q.hit) { if (n++ % 2 === 0) put(shots.flesh, land, 0.5, q.j); } else if (q.ram) put(shots.ping, land, 0.24, q.j); else if (Math.random() < 0.6) { put(any(shots.grit), land, 0.3, q.j); if (Math.random() < 0.16) put(shots.whine, land, 0.13, q.j); } }
+  for (let i = 0; i < down; i++) put(shots.fall, 0.95 + i * 0.17, 0.5, i % 4);
+}
 /* what has changed since the last second decides what is heard, so a reload never repeats an alert */
 let heard = null;
 const hearing = () => ({ raid: S.raid, after: S.after, fires: Object.keys(S.fires).length, dark: !!S.blackout, fever: !!S.outbreak, held: S.shut >= shutGrace(), empty: S.stock <= 0, riots: S.riots || 0, offer: !!S.offer, crewbad: badCrews().length });
 function hear() {
-  const a = heard, b = hearing(); heard = b; setBeds(); ambTick(); if (!a) return;
+  const a = heard, b = hearing(); heard = b; setBeds(); ambTick(); if (S.raid > 8 && S.turrets && ac && !muted) makeShots(2); if (!a) return;
   if (nextAlert && ac && ac.currentTime >= alertEnd) { const n = nextAlert; nextAlert = null; if (ac.currentTime < n.by) play(n.name); }
   if (b.raid && !a.raid) play('raid'); else if (b.raid && b.raid <= 5) play('tick');
   if (b.fires > a.fires) play('fire'); else if (!b.fires && a.fires) play('clear');
@@ -2529,10 +2722,12 @@ function bindInput() {
     floorT = clamp(floorT - e.deltaY * 0.01, 1, FLOORS); S.floor = Math.round(floorT); drawHud(); }, { passive: false });
   $('rotL').onclick = () => turn(-1); $('rotR').onclick = () => turn(1);
   $('up').onclick = () => climb(3); $('dn').onclick = () => climb(-3);
-  $('doors').onclick = () => setDoors(!S.doors); $('banner').onclick = () => { if (S.in) toRaid(); else if (attack()) openRaidPanel(); else if (S.after > 0) toStreet(S.raidFace); }; $('mute').onclick = () => setMuted(!muted); drawMute(); bindGuide();
+  $('doors').onclick = () => setDoors(!S.doors); $('banner').onclick = () => { if (S.in) toRaid(); else if (attack()) openRaidPanel(); else if (S.after > 0) toStreet(S.raidFace); }; $('mute').onclick = () => setMuted(!muted); $('pause').onclick = () => setPaused(!S.paused);
+  document.addEventListener('click', holdOrders, true); window.addEventListener('keydown', (e) => { if ((e.key === 'p' || e.key === 'P') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) setPaused(!S.paused); });
+  drawMute(); bindGuide();
   $('over').addEventListener('click', (e) => { if (e.target.id === 'again') { loadState(freshState()); save(); } });
   for (const e of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(e, wakeSound, { passive: true });
-  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && !b.disabled && !['doors', 'mute'].includes(b.id) && !b.dataset.build && !b.dataset.do) play('tap'); }, true);
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && !b.disabled && !['doors', 'mute', 'pause'].includes(b.id) && !b.dataset.build && !b.dataset.do) play('tap'); }, true);
   let armed = 0;
   $('newgame').onclick = () => {
     const b = $('newgame');
@@ -2541,7 +2736,7 @@ function bindInput() {
     setTimeout(() => { if (armed && Date.now() - armed >= 3000) { armed = 0; b.textContent = 'New game'; } }, 3100);
   };
   window.addEventListener('resize', resize);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); if (ac) { if (document.hidden) ac.suspend(); else if (!muted) ac.resume().catch(() => {}); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (attack() || Object.keys(S.fires).length) setPaused(true); save(); } /* leaving in the middle of trouble pauses it */ if (ac) { if (document.hidden) ac.suspend(); else if (!muted && !S.paused) ac.resume().catch(() => {}); } });
   window.addEventListener('pagehide', save);
   if (window.ResizeObserver) new ResizeObserver(resize).observe($('view'));
 }
@@ -2572,21 +2767,24 @@ function showSpeed(t) {
   fpsN = 0; fpsT = t;
 }
 const vA = new THREE.Vector3();
-let last = 0;
+let last = 0, peer = 0;
 function frame(t) {
   requestAnimationFrame(frame); const began = performance.now();
   const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t;
-  const k = reduceMotion.matches ? 1 : 1 - Math.pow(0.001, dt);
+  const k = reduceMotion.matches ? 1 : 1 - Math.pow(0.001, dt), live = S.paused ? 0 : dt; // the camera still moves in a pause, and nothing else does
   ang += (angT - ang) * k; floorNow += (floorT - floorNow) * k;
   // near the ground the picture is lowered on wide screens, so the doors are always in it
   const y = BASE + (floorNow + 0.4) * FH - Math.max(0, BASE + 1.4 * FH - (dist - PLINTH / 2) * 0.27) * clamp(1.8 - floorNow * 0.8, 0, 1);
   cam.position.set(Math.sin(ang) * dist, y + dist * 0.07, Math.cos(ang) * dist); let lx = 0, ly = y, lz = 0;
   streetV += ((street ? 1 : 0) - streetV) * k; if (streetV < 0.002 && !street) streetV = 0;
   if (streetV) { const e = streetV * streetV * (3 - 2 * streetV), o = eyeStreet, a = ang + 0.1; cam.position.lerp(vA.set(Math.sin(a) * o.r, o.y, Math.cos(a) * o.r), e); lx = Math.sin(ang - YAW) * o.out * e; lz = Math.cos(ang - YAW) * o.out * e; ly = y + (o.at - y) * e; }
+  // while raiders come up this side, a wide screen looks down far enough to keep them in the picture
+  const front = ((Math.round((angT - YAW) / (Math.PI / 2)) % 4) + 4) % 4; peer += ((quiet && front === S.raidFace && floorT < 3 && !street ? 1 : 0) - peer) * (reduceMotion.matches ? 1 : k * 0.5); if (peer > 0.002) { const h = cam.position.y, to = h - Math.tan(Math.min(0.6, Math.atan2(h, dist - 16) - 0.305)) * dist; if (to < ly) ly += (to - ly) * peer * (1 - streetV); }
+  if (quake > 0.01) { quake = Math.max(0, quake - live * 1.7); const q = quake * quake * 0.22; cam.position.x += Math.sin(t / 17) * q; cam.position.y += Math.sin(t / 13 + 1) * q; }
   cam.lookAt(lx, ly, lz);
   const aim = visit && sel ? { face: sel.face, x: (sel.col - 1.5) * SW, y: BASE + (sel.floor - 0.5) * FH, z: W / 2 + D * 0.6, w: 3.4, h: 2.5, up: 0.1 }
-    : doorSel >= 0 ? { face: doorSel, x: 0, y: 1.1, z: PLINTH / 2, w: 5.3, h: 3.9, up: 0.27 } : null;
-  if (aim) { const m = zoom < 0.02 ? 1 : k; focusOn = Object.assign(focusOn || {}, { z: aim.z, w: aim.w, h: aim.h, up: aim.up, face: aim.face }); focus.x += (aim.x - focus.x) * m; focus.y += (aim.y - focus.y) * m; if (Math.abs(aim.y - focus.y) + Math.abs(aim.x - focus.x) > 0.02) instDirty = true; }
+    : doorSel >= 0 ? quiet && doorSel === S.raidFace ? { face: doorSel, x: 0, y: 0.8, z: PLINTH / 2 + 3, w: 8.4, h: 7.4, up: 0.46 } : { face: doorSel, x: 0, y: S.turrets ? 1.45 : 1.1, z: PLINTH / 2, w: S.turrets ? 5.9 : 5.3, h: S.turrets ? 4.7 : 3.9, up: 0.27 } : null;
+  if (aim) { const m = zoom < 0.02 ? 1 : k; focusOn = focusOn || Object.assign({}, aim); for (const n of ['z', 'w', 'h', 'up']) focusOn[n] += (aim[n] - focusOn[n]) * m; focusOn.face = aim.face; focus.x += (aim.x - focus.x) * m; focus.y += (aim.y - focus.y) * m; if (Math.abs(aim.y - focus.y) + Math.abs(aim.x - focus.x) > 0.02) instDirty = true; }
   zoom += ((aim ? 1 : 0) - zoom) * k; if (zoom < 0.002 && !aim) { zoom = 0; focusOn = null; }
   if (zoom && focusOn) {
     const v = $('view'), tv = Math.tan(17.5 * Math.PI / 180), fw = v.clientWidth - offXT * 2, fh = v.clientHeight - offYT * 2, hh = v.clientHeight, o = focusOn;
@@ -2598,15 +2796,15 @@ function frame(t) {
     offX += (offXT - offX) * k; offY += (offYT - offY) * k; if (Math.abs(offX - offXT) + Math.abs(offY - offYT) < 0.5) { offX = offXT; offY = offYT; }
     applyOffset();
   }
-  stepHero(dt, visit && sel && roomObjs[key(sel.face, sel.floor, sel.col)] ? key(sel.face, sel.floor, sel.col) : null);
+  stepHero(live, visit && sel && roomObjs[key(sel.face, sel.floor, sel.col)] ? key(sel.face, sel.floor, sel.col) : null);
   const U = roomMat.uniforms; U.power.value += (powerT - U.power.value) * k; U.fogR.value.set(scene.fog.near, scene.fog.far);
-  if (!reduceMotion.matches) U.time.value = (U.time.value + dt) % 1000;
+  if (!reduceMotion.matches) U.time.value = (U.time.value + live) % 1000;
   U.alarm.value += (alarmT - U.alarm.value) * k; U.dark.value += (darkT - U.dark.value) * k;
   if (hintBox.visible) hintBox.material.opacity = reduceMotion.matches ? 1 : 0.65 + 0.35 * Math.sin(t / 220);
-  syncInstances(); stepStreet(dt);
-  spillMat.opacity = 0.55 * clamp((doorPanels[1].position.x - 1.3) / 2.4, 0, 1) * (1 - 0.6 * roomMat.uniforms.alarm.value);
-  for (const p of doorPanels) { const bust = S.door[faceGroups.indexOf(p.parent)] <= 0, tx = p.userData.s * (bust ? 3.1 : S.doors ? 3.7 : 1.3); p.rotation.z = bust ? p.userData.s * -0.13 : 0; p.position.x += (tx - p.position.x) * k; p.position.z = PLINTH / 2 + 0.1 - (p.parent === faceGroups[S.raidFace] ? 0.09 * jolt : 0); }
-  if (!reduceMotion.matches) rain.material.uniforms.fall.value = (rain.material.uniforms.fall.value + 42 * dt) % 70;
+  syncInstances(); stepStreet(live);
+  spillMat.opacity = 0.55 * clamp((gapNow - 1.3) / 2.4, 0, 1) * (1 - 0.6 * roomMat.uniforms.alarm.value);
+  stepDoors(live, S.paused ? 0 : k);
+  if (!reduceMotion.matches) rain.material.uniforms.fall.value = (rain.material.uniforms.fall.value + 42 * live) % 70;
   rain.position.set(cam.position.x * 0.6, cam.position.y - 35, cam.position.z * 0.6);
   if (composer && bloomOn) composer.render(); else renderer.render(scene, cam);
   cpuMs += (performance.now() - began - cpuMs) * 0.05; watchSpeed(t);
@@ -2621,7 +2819,8 @@ function loadState(data) {
   for (const k in S.crews) if (S.rooms[k] !== 'hab') delete S.crews[k];
   if (S.raid > 0 && !(S.n > 0)) S.raid = 0; if (S.in && !S.in.n) { S.in.n = 4; S.in.way = ''; } S.folk = S.folk.filter((p) => FOLK[p.id]); for (const k in S.wreck) if (!S.rooms[k]) delete S.wreck[k]; if (S.in && S.in.k && !S.rooms[S.in.k]) S.in = null; for (const p of S.folk) if (p.gone && !S.taken) { p.gone = false; settle(p); } if (!ENDINGS[S.over]) S.over = '';
   dressHomes(); drawOver();
-  panel = null; alertsNow = ''; street = false; streetV = 0; heard = nextAlert = null;
+  pausedAt = performance.now(); if (!S.paused) { S.paused = false; if (beatT) beat(1000); } else clearTimeout(beatT); drawPause(); if (ac && !muted) { if (S.paused) ac.suspend(); else ac.resume().catch(() => {}); }
+  panel = null; alertsNow = ''; clearFire(); quake = 0; gapNow = S.doors ? 3.7 : 1.3; for (const b of broke) { b.on = false; b.t = -1e9; } street = false; streetV = 0; heard = nextAlert = null;
   floorT = floorNow = clamp(S.floor || 1, 1, FLOORS); angT = ang = S.turn * Math.PI / 2 + YAW;
   select(null); drawHud(); drawLog(); syncRoomPeople();
 }
@@ -2631,7 +2830,7 @@ function start(hot) {
   if (!data) { try { data = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { data = null; } }
   loadState(data && data.rooms ? data : null);
   bindInput(); resize(); startGuide(!!(data && data.rooms));
-  setInterval(() => { if (!document.hidden) tick(); }, 1000);
+  if (!S.paused) beat(1000);
   requestAnimationFrame(frame);
   if (document.fonts && document.fonts.load) document.fonts.load('700 40px "Chakra Petch"').then(redrawSigns, () => {});
   if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => S);
