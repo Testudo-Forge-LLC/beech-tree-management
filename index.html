@@ -360,22 +360,34 @@ function setDoors(open) {
   drawHud(); syncRoomPeople(); save();
 }
 /* saved every five seconds, on every action, and when the page is hidden or closed */
-function save() {
-  if (standby) return; const now = readSave(); if (now && now !== lastSave) { standBy(); return; }
-  try { const s = JSON.stringify(S); localStorage.setItem(SAVE_KEY, s); lastSave = s; } catch (e) { /* saving is optional */ }
+function save(leaving) {
+  if (standby) return; const now = readSave(); if (now && now !== lastSave && !older(now)) { standBy(); return; }
+  try { S.no = Math.max(+S.no || 0, now ? facts(now).no : 0) + 1; S.bg = !!leaving || document.hidden; const s = JSON.stringify(S); localStorage.setItem(SAVE_KEY, s); lastSave = s; } catch (e) { /* saving is optional */ }
 }
-/* only one tab runs the tower. If another tab has saved since, this one stops and never writes over it. Coming back to it loads the newest tower */
-let lastSave = null, standby = false;
+/* only one tab runs the tower. Every save has a higher number than the last, so a tower with a lower one is old: it comes from a tab still
+   running a build from before the numbers, and is saved over. A newer one makes this tab stand by, and coming back to the tab loads it */
+let lastSave = null, standby = false, wokeAt = -1e9, eat = false;
 function readSave() { try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; } }
+function facts(raw) { try { const d = JSON.parse(raw); return { no: +d.no || 0, bg: !!d.bg }; } catch (e) { return { no: -1 }; } }
+const older = (raw) => facts(raw).no < (+S.no || 0);
 function standBy() { if (standby) return; standby = true; clearTimeout(beatT); if (ac) ac.suspend(); drawPause(); }
 function takeOver() {
   if (!standby) return; standby = false; const now = readSave(); let data = null; try { data = JSON.parse(now || 'null'); } catch (e) { /* unreadable, so this tab's tower stays */ }
-  lastSave = now; loadState(data && data.rooms ? data : S);
+  lastSave = now; looks = readLooks() || looks; loadState(data && data.rooms && !older(now) ? data : S);
 }
-const claim = () => { if (standby) { takeOver(); save(); } }; // saving at once makes the other tab stand by
-function checkTabs() { const now = readSave(); if (now && now !== lastSave) standBy(); if (!document.hidden) claim(); }
+function claim() { if (!standby) return; takeOver(); save(); wokeAt = performance.now(); } // saving at once makes the other tab stand by
+function checkTabs() { const now = readSave(); if (now && now !== lastSave && !older(now)) standBy(); if (!document.hidden) claim(); }
 /* another tab has just saved. The tab in use takes that tower in without saving back, so two tabs never pass it to and fro */
-function otherSaved(e) { if (e.key !== SAVE_KEY || !e.newValue || e.newValue === lastSave) return; standBy(); if (!document.hidden && document.hasFocus()) takeOver(); }
+function otherSaved(e) {
+  if (e.key !== SAVE_KEY || !e.newValue || e.newValue === lastSave) return; if (older(e.newValue)) { if (!document.hidden) save(); return; }
+  standBy(); if (!document.hidden && (document.hasFocus() || facts(e.newValue).bg)) takeOver();
+}
+/* the press that wakes a tab does nothing else, because the button under it may have changed its meaning */
+function wakePress(e) {
+  if (e.type === 'click') { if (standby) { claim(); eat = true; } if (eat) { eat = false; e.preventDefault(); e.stopImmediatePropagation(); } return; }
+  const woke = standby || performance.now() - wokeAt < 400; claim(); eat = woke && (e.type === 'pointerdown' || e.key === ' ');
+  if (woke && e.type === 'keydown' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); }
+}
 
 /* ---------- crews: people who trade goods out of a hab unit and pay you to look away ----------
    What they sell is never named. A crew's deals can go bad, it turns on you after three, and it may be reported for selling to kids.
@@ -545,9 +557,9 @@ const GOALS = [
   { id: 'floor3', say: 'Open floor 3', look: 1, on: () => unlocked(3) }, { id: 'res50', say: 'House 50 residents', look: 2, on: () => S.res >= 50 }, { id: 'held5', say: 'Hold the doors against 5 raids', look: 3, on: () => S.held >= 5 },
   { id: 'friend', say: 'Help one person all the way', look: 4, on: () => (S.gifts || []).length > 0 }, { id: 'calm', say: '15 minutes with no riot and 60 residents', look: 5, on: () => S.res >= 60 && S.clock - S.lastRiot >= 900 }, { id: 'floor10', say: 'Open floor 10', look: 6, on: () => unlocked(10) }
 ];
-const LOOK_KEY = 'beechtree.looks'; let looks = { open: [0], now: 0 };
-try { const l = JSON.parse(localStorage.getItem(LOOK_KEY) || 'null'); if (l && Array.isArray(l.open) && LOOKS[l.now]) looks = l; } catch (e) { /* only cyan */ }
-const keepLooks = () => { try { localStorage.setItem(LOOK_KEY, JSON.stringify(looks)); } catch (e) { /* for this visit */ } };
+const LOOK_KEY = 'beechtree.looks'; const readLooks = () => { try { const l = JSON.parse(localStorage.getItem(LOOK_KEY) || 'null'); return l && Array.isArray(l.open) && LOOKS[l.now] ? l : null; } catch (e) { return null; } };
+let looks = readLooks() || { open: [0], now: 0 };
+const keepLooks = () => { const l = readLooks(); if (l) for (const i of l.open) if (!looks.open.includes(i)) looks.open.push(i); /* another tab may have earned some */ try { localStorage.setItem(LOOK_KEY, JSON.stringify(looks)); } catch (e) { /* for this visit */ } };
 function goalTick() { for (const g of GOALS) if (!S.goals[g.id] && g.on()) { S.goals[g.id] = 1; if (!looks.open.includes(g.look)) { looks.open.push(g.look); keepLooks(); } play('step'); say('Milestone: ' + g.say.toLowerCase() + '. ' + LOOKS[g.look][0] + ' edge lights are yours. Pick them under ?.'); if (panel === 'people') drawSheet(); } }
 function peopleSheet() {
   const list = S.folk.map((p) => { const f = FOLK[p.id]; if (p.gone) return '<button type="button" data-t="taken"><b>' + f.name + '</b><small>' + f.job + '. Held by the raiders.</small></button>'; return '<button type="button" data-home="' + p.k + '"><b>' + f.name + '</b><small>' + f.job + ', ' + where(p.k) + '. ' + (p.ill ? 'Has the fever.' : p.ask ? 'Has something to ask.' : p.stage >= f.asks.length ? f.gift : 'Helped ' + p.stage + ' of 3 times.') + '</small></button>'; }).join('');
@@ -601,6 +613,7 @@ const attack = () => S.raid > 0 || S.ram > 0 || S.toll > 0 || !!S.in, low = (f) 
 const raidWant = () => clamp(3 + Math.floor(S.res / GATE.per), GATE.least, GATE.top), nextSize = () => Math.min(raidWant(), S.force + 2), turretsOn = () => S.blackout ? 0 : S.turrets - S.tout, broken = () => S.door.some((x) => x <= 0);
 const gateWorry = () => GATE.worry * S.door.filter((x) => x <= 0).length, wearOf = (n) => Math.round(n * GATE.hit * 3), willScare = () => Math.floor(GATE.off * turretsOn() * derived().pr + 0.01);
 const doorCost = (f) => S.mend[f] || S.door[f] >= 100 ? 0 : Math.ceil((GATE.fix + S.res * GATE.fixRes) * (100 - S.door[f]) / 100) + (S.door[f] <= 0 && S.tout ? 100 : 0), tollCost = () => Math.round(S.n * (10 + S.res / 10));
+const allDoors = () => { const f = [0, 1, 2, 3], out = f.filter((i) => S.door[i] <= 0 && !S.mend[i]).length; return f.reduce((n, i) => n + doorCost(i), 0) - (S.tout ? 100 * Math.max(0, out - S.tout) : 0); }; // each turret that is out is paid for once
 const guardsReady = () => S.away ? 0 : Math.min(GATE.guards, onDuty().length);
 /* what kind comes: rammers first, and the others once the block has seen a few raids */
 function pickKind() {
@@ -682,9 +695,9 @@ function openRaidPanel() { toStreet(S.raidFace); panel = 'raid'; drawSheet(); dr
 function gatePanel(head) {
   if (panel === 'raid' && (S.raid > 0 || S.toll > 0 || S.ram > 0)) { const f = S.raidFace, c = doorCost(f);
     return head(S.kind === 'ram' ? 'RAMMERS · ' + FACES[f].toUpperCase() + ' DOORS' : S.kind === 'climb' ? 'CLIMBERS · ' + FACES[f].toUpperCase() + ' WALL' : 'TOLL GANG · ' + FACES[f].toUpperCase() + ' DOORS') + '<p id="live"></p><div class="opts">' + (S.ram ? '' : actBtn('drive', 'Send guards · free', '<span id="gd"></span>')) +
-      (S.toll > 0 ? actBtn('toll', '<span id="tc"></span>', 'They leave at once.') : '') + (c && !S.ram ? actBtn('fixdoor', 'Repair ' + low(f) + ' doors · <span id="fd"></span>', 'Adds ' + GATE.mendRate + '% a second.') : '') + '</div>'; }
-  if (panel === 'gate') { const all = [0, 1, 2, 3].reduce((n, f) => n + doorCost(f), 0), c = GATE.price[S.turrets];
-    return head('DOORS AND TURRETS') + '<p id="live"></p><div class="opts">' + (all ? actBtn('fixdoors', 'Repair all · <span id="fa"></span>', 'Adds ' + GATE.mendRate + '% a second to each door.') : '') + (c ? actBtn('turret', 'Add a turret · ' + c.toLocaleString(), 'Stops ' + GATE.off + ' raiders on any side. Uses ' + GATE.power + ' power.') : '') + '</div>'; }
+      (S.kind === 'toll' ? actBtn('toll', '<span id="tc"></span>', 'They leave at once.') : '') + (c && !S.ram ? actBtn('fixdoor', 'Repair ' + low(f) + ' doors · <span id="fd"></span>', 'Adds ' + GATE.mendRate + '% a second.') : '') + '</div>'; }
+  if (panel === 'gate') { const c = GATE.price[S.turrets];
+    return head('DOORS AND TURRETS') + '<p id="live"></p><div class="opts">' + actBtn('fixdoors', 'Repair all · <span id="fa"></span>', 'Adds ' + GATE.mendRate + '% a second to each door.') + (c ? actBtn('turret', 'Add a turret · ' + c.toLocaleString(), 'Stops ' + GATE.off + ' raiders on any side. Uses ' + GATE.power + ' power.') : '') + '</div>'; }
   if (panel === 'deal' && S.deal) { const o = S.deal; return head('A DEAL WENT BAD') + '<p>' + (o.crew ? 'The ' + o.who + ' owe' : o.who + ' owes') + ' money, and the sellers are angry. <span id="live"></span></p><div class="opts">' + actBtn('debt', 'Pay the debt · ' + o.cost, 'It ends here.') + actBtn('stay', 'Stay out of it', 'Unrest jumps by ' + DEAL.fight + ', and raiders come to the ' + low(o.face) + ' side.') + '</div>'; }
   return '';
 }
@@ -703,12 +716,12 @@ function gateWords() {
 }
 function gateLive() {
   const off = (n, v) => { const e = document.querySelector('#sheet [data-do=' + n + ']'); if (e) e.disabled = v; }, put = (id, t) => { const e = $(id); if (e && e.textContent !== t) e.textContent = t; };
-  // a raid can wear a door, or a toll begin, while the panel is open: it is drawn again when a button is missing or no longer fits
-  const all = [0, 1, 2, 3].reduce((n, f) => n + doorCost(f), 0), one = doorCost(S.raidFace), want = panel === 'gate' ? { fixdoors: all > 0 } : panel === 'raid' && (S.raid > 0 || S.toll > 0 || S.ram > 0) ? { drive: !S.ram, toll: S.toll > 0, fixdoor: one > 0 && !S.ram } : {};
+  // the toll and Repair all buttons are there from the start, switched off until they are of use, so no button moves under a finger. The rest are drawn again when one is missing or no longer fits
+  const all = allDoors(), one = doorCost(S.raidFace), want = panel === 'raid' && (S.raid > 0 || S.toll > 0 || S.ram > 0) ? { drive: !S.ram, fixdoor: one > 0 && !S.ram } : {};
   for (const n in want) if (!!document.querySelector('#sheet [data-do=' + n + ']') !== want[n]) { drawSheet(); return; }
   put('fd', String(one)); put('fa', String(all));
-  if (panel === 'raid') { const n = guardsReady(); put('gd', S.away ? 'Your guards are out. Back in ' + S.away.t + ' seconds.' : n ? 'Drives off ' + n + '. ' + (n > 1 ? 'Those posts stop' : 'That post stops') + ' calming people for ' + GATE.away + ' seconds.' : 'You need a working security post.'); off('drive', !n || !(S.raid > 0 || S.toll > 0)); put('tc', 'Pay the toll · ' + tollCost()); off('toll', S.credits < tollCost()); off('fixdoor', S.credits < doorCost(S.raidFace)); }
-  if (panel === 'gate') { const c = [0, 1, 2, 3].map(doorCost).filter((x) => x); if (c.length) off('fixdoors', S.credits < Math.min(...c)); off('turret', S.credits < GATE.price[S.turrets]); }
+  if (panel === 'raid') { const n = guardsReady(); put('gd', S.away ? 'Your guards are out. Back in ' + S.away.t + ' seconds.' : n ? 'Drives off ' + n + '. ' + (n > 1 ? 'Those posts stop' : 'That post stops') + ' calming people for ' + GATE.away + ' seconds.' : 'You need a working security post.'); off('drive', !n || !(S.raid > 0 || S.toll > 0)); put('tc', 'Pay the toll · ' + tollCost()); off('toll', !(S.toll > 0) || S.credits < tollCost()); off('fixdoor', S.credits < doorCost(S.raidFace)); }
+  if (panel === 'gate') { const c = [0, 1, 2, 3].map(doorCost).filter((x) => x); off('fixdoors', !c.length || S.credits < Math.min(...c)); off('turret', S.credits < GATE.price[S.turrets]); }
   if (panel === 'deal' && S.deal) off('debt', S.credits < S.deal.cost); const p = sel && S.folk.find((q) => q.k === key(sel.face, sel.floor, sel.col)); if (p && p.ask && askOf(p).give) off('cheap', S.credits < cheapCost(p) || !!S.deal);
 }
 function gateBanner() {
@@ -2755,9 +2768,9 @@ function bindInput() {
   };
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (attack() || Object.keys(S.fires).length) setPaused(true); save(); } /* leaving in the middle of trouble pauses it */ else checkTabs(); if (ac) { if (document.hidden) ac.suspend(); else if (!muted && !S.paused && !standby) ac.resume().catch(() => {}); } });
-  window.addEventListener('pagehide', save);
+  window.addEventListener('pagehide', () => save(true));
   window.addEventListener('storage', otherSaved); window.addEventListener('focus', checkTabs); window.addEventListener('pageshow', checkTabs);
-  for (const e of ['pointerdown', 'keydown']) window.addEventListener(e, claim, true);
+  for (const e of ['pointerdown', 'keydown', 'click']) window.addEventListener(e, wakePress, true);
   if (window.ResizeObserver) new ResizeObserver(resize).observe($('view'));
 }
 /* If frames come slowly, give up sharpness first and then the glow. A screen shows 60 frames or 30 and
