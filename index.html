@@ -209,6 +209,7 @@ footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;b
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 <script>
 'use strict';
+if (!window.THREE) { const n = document.getElementById('nogl'); n.textContent = 'The game could not load its 3D library. Check your connection, then reload the page.'; n.hidden = false; throw new Error('three.js did not load'); }
 /* ---------- constants ---------- */
 const W = 12, D = 1.5, SW = 3, FH = 2, COLS = 4, FLOORS = 200, BASE = 3, H = FLOORS * FH;
 const YAW = 0.24, NEED = 5, SAVE_KEY = 'beechtree.v1';
@@ -262,11 +263,8 @@ function working() {
   for (const k in S.rooms) if (!S.wreck[k] && (S.rooms[k] === 'hab' || !S.fires[k] && (!shuts(S.rooms[k]) || !shutFloor(+k.split('_')[1])))) t[S.rooms[k]]++;
   return t;
 }
-function countFloor(fl) {
-  let n = 0;
-  for (const k in S.rooms) if (+k.split('_')[1] === fl) n++;
-  return n;
-}
+/* rooms on each floor, kept up to date by addRoom and removeRoom, because the view asks for it on every floor it draws */
+const floorRooms = [], countFloor = (fl) => floorRooms[fl] || 0;
 const unlocked = (fl) => fl === 1 || countFloor(fl - 1) >= NEED;
 /* each infirmary costs a bit more than the last, to the nearest 50 */
 const medPrice = (n) => Math.round(TYPES.med.cost * Math.pow(TUNE.medRise, n) / 50) * 50;
@@ -296,7 +294,7 @@ function income(d) {
   return n + crewPay();
 }
 /* the pause is kept with the save, so a reload while paused comes back paused */
-let pausedAt = 0, lost = 0, beatT = 0; const gameNow = () => (S.paused ? pausedAt : performance.now()) - lost;
+let pausedAt = 0, lost = 0, beatT = 0, running = false; const gameNow = () => (S.paused ? pausedAt : performance.now()) - lost;
 function beat(first) { clearTimeout(beatT); beatT = setTimeout(() => { beat(1000); if (!document.hidden) tick(); }, first); }
 function setPaused(on) {
   on = !!on; if (on === !!S.paused || on && S.over) return;
@@ -304,7 +302,7 @@ function setPaused(on) {
   else { const part = clamp(gameNow() - tickAt, 0, 1000); lost += performance.now() - pausedAt; S.paused = false; beat(1000 - part); if (ac && !muted) ac.resume().catch(() => {}); } // the second that was cut short is finished first
   drawPause(); save();
 }
-function drawPause() { const b = $('pause'), on = !!S.paused; $('app').classList.toggle('paused', on); $('pauseNote').hidden = !on; b.setAttribute('aria-label', on ? 'Resume the game' : 'Pause the game'); b.setAttribute('aria-pressed', String(on)); $('pauseText').textContent = on ? 'RESUME' : ''; }
+function drawPause() { const b = $('pause'), on = !!S.paused; $('app').classList.toggle('paused', on); $('pauseNote').hidden = !on && !standby; $('pauseNote').firstChild.textContent = standby ? 'OPEN IN ANOTHER TAB' : 'PAUSED'; $('pauseNote').lastChild.textContent = standby ? 'Tap to carry on here.' : 'You can still look around.'; b.setAttribute('aria-label', on ? 'Resume the game' : 'Pause the game'); b.setAttribute('aria-pressed', String(on)); $('pauseText').textContent = on ? 'RESUME' : ''; }
 /* while paused you can look anywhere, but nothing can be built, paid for or ordered */
 let nagT = 0;
 function holdOrders(e) {
@@ -313,7 +311,7 @@ function holdOrders(e) {
   e.stopPropagation(); e.preventDefault(); $('pauseText').textContent = 'RESUME TO DO THAT'; $('pause').classList.add('nag'); clearTimeout(nagT); nagT = setTimeout(() => { $('pause').classList.remove('nag'); drawPause(); }, 1600);
 }
 function tick() {
-  if (S.over || S.paused) return;
+  if (S.over || S.paused || standby) return;
   tickAt = gameNow();
   const d = derived(), c = d.c;
   if (S.doors && S.res < d.cap && S.unrest < 75 && Math.random() < TUNE.arrive) S.res++;
@@ -353,7 +351,7 @@ let ticks = 0;
 function deliveries() {
   if (S.raid > 0 || S.ram > 0 || S.doors) { S.shut = 0; if (S.doors) S.stock = Math.min(100, S.stock + TUNE.stockRise); return; }
   const shops = tally().shop; S.shut++;
-  if (S.shut === shutGrace()) say(shops ? 'The street is clear and deliveries are waiting outside. Open the doors or the shops run dry.' : 'The street is clear, but the doors are still shut. Nobody can move in, and unrest is building.');
+  if (S.shut === shutGrace()) say(S.toll > 0 ? 'The toll gang is still outside' + (shops ? ', and deliveries can\'t get past them.' : ', and nobody can move in.') : shops ? 'The street is clear and deliveries are waiting outside. Open the doors or the shops run dry.' : 'The street is clear, but the doors are still shut. Nobody can move in, and unrest is building.');
   if (S.shut > shutGrace() && shops && S.stock > 0) { S.stock = Math.max(0, S.stock - TUNE.stockFall); if (!S.stock) say('The shelves are empty. Shops earn nothing until the doors open.'); }
 }
 function setDoors(open) {
@@ -362,7 +360,35 @@ function setDoors(open) {
   drawHud(); syncRoomPeople(); save();
 }
 /* saved every five seconds, on every action, and when the page is hidden or closed */
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* saving is optional */ } }
+function save(leaving) {
+  if (standby) return; const now = readSave(); if (now && now !== lastSave && !older(now)) { standBy(); return; }
+  const was = S.no; try { S.no = Math.max(+S.no || 0, now ? facts(now).no : 0) + 1; S.bg = !!leaving || document.hidden; const s = JSON.stringify(S); localStorage.setItem(SAVE_KEY, s); lastSave = s; } catch (e) { S.no = was; /* saving is optional */ }
+}
+/* only one tab runs the tower. Every save has a higher number than the last, so a tower with a lower one is old: it comes from a tab still
+   running a build from before the numbers, and is saved over. A newer one makes this tab stand by, and coming back to the tab loads it */
+let lastSave = null, standby = false, wokeAt = -1e9, eat = false;
+function readSave() { try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; } }
+function facts(raw) { try { const d = JSON.parse(raw); return { no: +d.no || 0, bg: !!d.bg }; } catch (e) { return { no: -1 }; } }
+const older = (raw) => facts(raw).no < (+S.no || 0);
+function standBy() { if (standby) return; standby = true; clearTimeout(beatT); if (ac) ac.suspend(); drawPause(); }
+function takeOver() {
+  if (!standby) return; standby = false; const now = readSave(); let data = null; try { data = JSON.parse(now || 'null'); } catch (e) { /* unreadable, so this tab's tower stays */ }
+  lastSave = now; looks = readLooks() || looks; loadState(data && data.rooms && !older(now) ? data : S);
+}
+function claim() { if (!standby) return; takeOver(); save(); wokeAt = performance.now(); } // saving at once makes the other tab stand by
+function checkTabs() { const now = readSave(); if (now && now !== lastSave && !older(now)) standBy(); if (!document.hidden) claim(); }
+/* another tab has just saved. The tab in use takes that tower in without saving back, so two tabs never pass it to and fro */
+function otherSaved(e) {
+  if (e.key !== SAVE_KEY || !e.newValue || e.newValue === lastSave) return; if (older(e.newValue)) { if (!document.hidden) save(); return; }
+  standBy(); if (document.hidden) return; if (facts(e.newValue).bg) { takeOver(); save(); } else if (document.hasFocus()) takeOver(); // a hidden or closed tab can't pass it back, so that one is told
+}
+/* the press that wakes a tab does nothing else, because the button under it may have changed its meaning */
+function wakePress(e) {
+  if (e.type === 'click') { if (standby) { claim(); eat = true; } if (eat) { eat = false; e.preventDefault(); e.stopImmediatePropagation(); } return; }
+  if (e.type !== 'pointerdown' && e.type !== 'keydown') { if (eat) setTimeout(() => { eat = false; }, 400); return; } // the press is over, and its click comes at once or not at all
+  const woke = standby || performance.now() - wokeAt < 400; claim(); eat = woke && (e.type === 'pointerdown' || e.key === ' ');
+  if (woke && e.type === 'pointerdown') e.stopImmediatePropagation(); if (woke && e.type === 'keydown' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); }
+}
 
 /* ---------- crews: people who trade goods out of a hab unit and pay you to look away ----------
    What they sell is never named. A crew's deals can go bad, it turns on you after three, and it may be reported for selling to kids.
@@ -532,9 +558,9 @@ const GOALS = [
   { id: 'floor3', say: 'Open floor 3', look: 1, on: () => unlocked(3) }, { id: 'res50', say: 'House 50 residents', look: 2, on: () => S.res >= 50 }, { id: 'held5', say: 'Hold the doors against 5 raids', look: 3, on: () => S.held >= 5 },
   { id: 'friend', say: 'Help one person all the way', look: 4, on: () => (S.gifts || []).length > 0 }, { id: 'calm', say: '15 minutes with no riot and 60 residents', look: 5, on: () => S.res >= 60 && S.clock - S.lastRiot >= 900 }, { id: 'floor10', say: 'Open floor 10', look: 6, on: () => unlocked(10) }
 ];
-const LOOK_KEY = 'beechtree.looks'; let looks = { open: [0], now: 0 };
-try { const l = JSON.parse(localStorage.getItem(LOOK_KEY) || 'null'); if (l && Array.isArray(l.open) && LOOKS[l.now]) looks = l; } catch (e) { /* only cyan */ }
-const keepLooks = () => { try { localStorage.setItem(LOOK_KEY, JSON.stringify(looks)); } catch (e) { /* for this visit */ } };
+const LOOK_KEY = 'beechtree.looks'; const readLooks = () => { try { const l = JSON.parse(localStorage.getItem(LOOK_KEY) || 'null'); return l && Array.isArray(l.open) && LOOKS[l.now] ? l : null; } catch (e) { return null; } };
+let looks = readLooks() || { open: [0], now: 0 };
+const keepLooks = () => { const l = readLooks(); if (l) for (const i of l.open) if (!looks.open.includes(i)) looks.open.push(i); /* another tab may have earned some */ try { localStorage.setItem(LOOK_KEY, JSON.stringify(looks)); } catch (e) { /* for this visit */ } };
 function goalTick() { for (const g of GOALS) if (!S.goals[g.id] && g.on()) { S.goals[g.id] = 1; if (!looks.open.includes(g.look)) { looks.open.push(g.look); keepLooks(); } play('step'); say('Milestone: ' + g.say.toLowerCase() + '. ' + LOOKS[g.look][0] + ' edge lights are yours. Pick them under ?.'); if (panel === 'people') drawSheet(); } }
 function peopleSheet() {
   const list = S.folk.map((p) => { const f = FOLK[p.id]; if (p.gone) return '<button type="button" data-t="taken"><b>' + f.name + '</b><small>' + f.job + '. Held by the raiders.</small></button>'; return '<button type="button" data-home="' + p.k + '"><b>' + f.name + '</b><small>' + f.job + ', ' + where(p.k) + '. ' + (p.ill ? 'Has the fever.' : p.ask ? 'Has something to ask.' : p.stage >= f.asks.length ? f.gift : 'Helped ' + p.stage + ' of 3 times.') + '</small></button>'; }).join('');
@@ -588,6 +614,7 @@ const attack = () => S.raid > 0 || S.ram > 0 || S.toll > 0 || !!S.in, low = (f) 
 const raidWant = () => clamp(3 + Math.floor(S.res / GATE.per), GATE.least, GATE.top), nextSize = () => Math.min(raidWant(), S.force + 2), turretsOn = () => S.blackout ? 0 : S.turrets - S.tout, broken = () => S.door.some((x) => x <= 0);
 const gateWorry = () => GATE.worry * S.door.filter((x) => x <= 0).length, wearOf = (n) => Math.round(n * GATE.hit * 3), willScare = () => Math.floor(GATE.off * turretsOn() * derived().pr + 0.01);
 const doorCost = (f) => S.mend[f] || S.door[f] >= 100 ? 0 : Math.ceil((GATE.fix + S.res * GATE.fixRes) * (100 - S.door[f]) / 100) + (S.door[f] <= 0 && S.tout ? 100 : 0), tollCost = () => Math.round(S.n * (10 + S.res / 10));
+const allDoors = () => { const f = [0, 1, 2, 3], out = f.filter((i) => S.door[i] <= 0 && !S.mend[i]).length; return f.reduce((n, i) => n + doorCost(i), 0) - (S.tout ? 100 * Math.max(0, out - S.tout) : 0); }; // each turret that is out is paid for once
 const guardsReady = () => S.away ? 0 : Math.min(GATE.guards, onDuty().length);
 /* what kind comes: rammers first, and the others once the block has seen a few raids */
 function pickKind() {
@@ -595,7 +622,7 @@ function pickKind() {
   let q = Math.random() * w.reduce((n, a) => n + a[1], 0); return w.find((a) => (q -= a[1]) < 0)[0];
 }
 function startRaid() {
-  const g = S.grudge, weak = Math.min(...S.door); S.grudge = null; S.raid = 15; S.kind = pickKind(); S.raids++; S.force = nextSize(); S.n = S.size = S.force + (g ? 2 : 0); S.shoo = S.shooed = 0; S.sealed = false;
+  const g = S.grudge, weak = Math.min(...S.door); S.grudge = null; S.raid = 15; S.kind = pickKind(); S.raids++; S.force = nextSize(); S.n = S.size = S.force + (g ? 2 : 0); S.shoo = S.shooed = 0; S.sealed = false; fled.length = 0;
   S.raidFace = g ? g.face : weak < GATE.warn && Math.random() < 0.5 ? S.door.indexOf(weak) : Math.floor(Math.random() * 4); const f = low(S.raidFace);
   say((S.kind === 'ram' ? S.n + ' rammers are heading for the ' + f + ' doors. Lock down.' : S.kind === 'climb' ? S.n + ' climbers are heading for the ' + f + ' wall. Lock down.' : 'A toll gang of ' + S.n + ' is coming to the ' + f + ' doors.') + (g ? ' They have come to collect.' : ''));
 }
@@ -610,7 +637,7 @@ function gateTick(d) {
   if (S.away && --S.away.t <= 0) S.away = null; const f = S.raidFace;
   for (let i = 0; i < 4; i++) {
     if (S.mend[i] && !(S.ram > 0 && f === i)) { S.door[i] = Math.min(100, S.door[i] + GATE.mendRate); if (S.door[i] >= 100) { S.mend[i] = 0; say('The ' + low(i) + ' doors are as good as new.'); } }
-    S.down[i] = S.door[i] <= 0 ? S.down[i] + 1 : 0; if (S.down[i] > GATE.late) { S.door[i] = GATE.patch; S.down[i] = 0; say('Residents patched up the ' + low(i) + ' doors themselves.'); }
+    S.down[i] = S.door[i] <= 0 ? S.down[i] + 1 : 0; if (S.down[i] > GATE.late) { S.door[i] = GATE.patch; S.down[i] = 0; if (S.tout) S.tout--; say('Residents patched up the ' + low(i) + ' doors themselves.'); }
   }
   if (S.ram > 0) { // three hits, a second apart
     if (S.doors) { S.ram = 0; walkIn(); return; } S.ram--; S.door[f] = Math.max(0, S.door[f] - S.n * GATE.hit);
@@ -669,9 +696,9 @@ function openRaidPanel() { toStreet(S.raidFace); panel = 'raid'; drawSheet(); dr
 function gatePanel(head) {
   if (panel === 'raid' && (S.raid > 0 || S.toll > 0 || S.ram > 0)) { const f = S.raidFace, c = doorCost(f);
     return head(S.kind === 'ram' ? 'RAMMERS · ' + FACES[f].toUpperCase() + ' DOORS' : S.kind === 'climb' ? 'CLIMBERS · ' + FACES[f].toUpperCase() + ' WALL' : 'TOLL GANG · ' + FACES[f].toUpperCase() + ' DOORS') + '<p id="live"></p><div class="opts">' + (S.ram ? '' : actBtn('drive', 'Send guards · free', '<span id="gd"></span>')) +
-      (S.toll > 0 ? actBtn('toll', '<span id="tc"></span>', 'They leave at once.') : '') + (c && !S.ram ? actBtn('fixdoor', 'Repair ' + low(f) + ' doors · ' + c, 'Adds ' + GATE.mendRate + '% a second.') : '') + '</div>'; }
-  if (panel === 'gate') { const all = [0, 1, 2, 3].reduce((n, f) => n + doorCost(f), 0), c = GATE.price[S.turrets];
-    return head('DOORS AND TURRETS') + '<p id="live"></p><div class="opts">' + (all ? actBtn('fixdoors', 'Repair all · ' + all, 'Adds ' + GATE.mendRate + '% a second to each door.') : '') + (c ? actBtn('turret', 'Add a turret · ' + c.toLocaleString(), 'Stops ' + GATE.off + ' raiders on any side. Uses ' + GATE.power + ' power.') : '') + '</div>'; }
+      (S.kind === 'toll' ? actBtn('toll', '<span id="tc"></span>', 'They leave at once.') : '') + (c && !S.ram ? actBtn('fixdoor', 'Repair ' + low(f) + ' doors · <span id="fd"></span>', 'Adds ' + GATE.mendRate + '% a second.') : '') + '</div>'; }
+  if (panel === 'gate') { const c = GATE.price[S.turrets];
+    return head('DOORS AND TURRETS') + '<p id="live"></p><div class="opts">' + actBtn('fixdoors', 'Repair all · <span id="fa"></span>', 'Adds ' + GATE.mendRate + '% a second to each door.') + (c ? actBtn('turret', 'Add a turret · ' + c.toLocaleString(), 'Stops ' + GATE.off + ' raiders on any side. Uses ' + GATE.power + ' power.') : '') + '</div>'; }
   if (panel === 'deal' && S.deal) { const o = S.deal; return head('A DEAL WENT BAD') + '<p>' + (o.crew ? 'The ' + o.who + ' owe' : o.who + ' owes') + ' money, and the sellers are angry. <span id="live"></span></p><div class="opts">' + actBtn('debt', 'Pay the debt · ' + o.cost, 'It ends here.') + actBtn('stay', 'Stay out of it', 'Unrest jumps by ' + DEAL.fight + ', and raiders come to the ' + low(o.face) + ' side.') + '</div>'; }
   return '';
 }
@@ -690,8 +717,12 @@ function gateWords() {
 }
 function gateLive() {
   const off = (n, v) => { const e = document.querySelector('#sheet [data-do=' + n + ']'); if (e) e.disabled = v; }, put = (id, t) => { const e = $(id); if (e && e.textContent !== t) e.textContent = t; };
-  if (panel === 'raid') { const n = guardsReady(); put('gd', S.away ? 'Your guards are out. Back in ' + S.away.t + ' seconds.' : n ? 'Drives off ' + n + '. ' + (n > 1 ? 'Those posts stop' : 'That post stops') + ' calming people for ' + GATE.away + ' seconds.' : 'You need a working security post.'); off('drive', !n || !(S.raid > 0 || S.toll > 0)); put('tc', 'Pay the toll · ' + tollCost()); off('toll', S.credits < tollCost()); off('fixdoor', S.credits < doorCost(S.raidFace)); }
-  if (panel === 'gate') { const c = [0, 1, 2, 3].map(doorCost).filter((x) => x); if (c.length) off('fixdoors', S.credits < Math.min(...c)); off('turret', S.credits < GATE.price[S.turrets]); }
+  // the toll and Repair all buttons are there from the start, switched off until they are of use, so no button moves under a finger. The rest are drawn again when one is missing or no longer fits
+  const all = allDoors(), one = doorCost(S.raidFace), want = panel === 'raid' && (S.raid > 0 || S.toll > 0 || S.ram > 0) ? { drive: !S.ram, fixdoor: one > 0 && !S.ram } : {};
+  for (const n in want) if (!!document.querySelector('#sheet [data-do=' + n + ']') !== want[n]) { drawSheet(); return; }
+  put('fd', String(one)); put('fa', String(all));
+  if (panel === 'raid') { const n = guardsReady(); put('gd', S.away ? 'Your guards are out. Back in ' + S.away.t + ' seconds.' : n ? 'Drives off ' + n + '. ' + (n > 1 ? 'Those posts stop' : 'That post stops') + ' calming people for ' + GATE.away + ' seconds.' : 'You need a working security post.'); off('drive', !n || !(S.raid > 0 || S.toll > 0)); put('tc', 'Pay the toll · ' + tollCost()); off('toll', !(S.toll > 0) || S.credits < tollCost()); off('fixdoor', S.credits < doorCost(S.raidFace)); }
+  if (panel === 'gate') { const c = [0, 1, 2, 3].map(doorCost).filter((x) => x); off('fixdoors', !c.length || S.credits < Math.min(...c)); off('turret', S.credits < GATE.price[S.turrets]); }
   if (panel === 'deal' && S.deal) off('debt', S.credits < S.deal.cost); const p = sel && S.folk.find((q) => q.k === key(sel.face, sel.floor, sel.col)); if (p && p.ask && askOf(p).give) off('cheap', S.credits < cheapCost(p) || !!S.deal);
 }
 function gateBanner() {
@@ -889,7 +920,7 @@ function troubles(d) {
   const o = S.outbreak;
   if (o) {
     o.t++;
-    S.sick = Math.min(S.res, S.sick + (o.shut > 0 ? 0.12 : 0.3) * o.floors.length); du += o.shut > 0 ? 0.2 : 0.1;
+    S.sick = Math.min(S.res, S.sick + (o.shut > 0 ? 0.12 : 0.3) * o.floors.length); if (o.shut > 0) du += 0.2; // sickness itself never raises unrest
     {
       o.left -= cureRate(d);
       if (o.left <= 0) endOutbreak(o.shut > 0 ? 'The fever is over, so the quarantine is lifted.' : 'The fever is over.');
@@ -946,7 +977,7 @@ function drawAlerts() {
   const f = Object.keys(S.fires), un = f.filter((k) => !(S.fires[k].crew > 0)), o = S.outbreak, b = S.blackout; let h = '';
   if (f.length) { const k = un[0] || f[0], [face, fl] = k.split('_').map(Number); h += '<button type="button" data-t="fire"' + (un.length ? '' : ' class="calm"') + '>' + (f.length > 1 ? f.length + ' FIRES' : 'FIRE') + ' · ' + FACES[face].toUpperCase() + ' ' + fl + (un.length ? '' : ' · CREW THERE') + '</button>'; }
   if (o) h += '<button type="button" data-t="outbreak" class="sickly' + (o.shut ? ' calm' : '') + '">' + (o.shut ? 'QUARANTINE · ' : 'FEVER · ') + floorList(o.floors).toUpperCase() + '</button>';
-  if (S.shut >= shutGrace()) h += '<button type="button" data-t="doors" class="goods">' + (tally().shop ? (S.stock > 0 ? 'DELIVERIES HELD · SHELVES ' + Math.round(S.stock) + '%' : 'SHELVES EMPTY') : 'DOORS STILL SHUT') + ' · OPEN UP</button>';
+  if (S.shut >= shutGrace() && !(S.toll > 0)) h += '<button type="button" data-t="doors" class="goods">' + (tally().shop ? (S.stock > 0 ? 'DELIVERIES HELD · SHELVES ' + Math.round(S.stock) + '%' : 'SHELVES EMPTY') : 'DOORS STILL SHUT') + ' · OPEN UP</button>';
   if (S.strain >= 50 && !b) h += '<button type="button" data-t="strain" class="dark">GRID STRAINING · ' + Math.floor(S.strain) + '%</button>';
   if (b) h += '<button type="button" data-t="blackout" class="dark' + (b.slow ? ' calm' : '') + '">BLACKOUT · ' + b.left + 's</button>';
   h = loseAlerts() + gateAlerts() + raidAlerts() + h + crewAlerts(); if (S.over) h = '';
@@ -976,7 +1007,7 @@ function drawHud() {
   floorLabel();
   const b = $('doors');
   b.textContent = S.doors ? 'LOCK DOWN' : 'OPEN DOORS';
-  b.classList.toggle('locked', !S.doors); b.classList.toggle('due', S.shut >= shutGrace());
+  b.classList.toggle('locked', !S.doors); b.classList.toggle('due', S.shut >= shutGrace() && !(S.toll > 0));
   const bn = $('banner');
   if (attack() && !S.in) { bn.hidden = false; const m = gateBanner(); if (bn.innerHTML !== m) bn.innerHTML = m; }
   else if (S.in) { bn.hidden = false; const m = raidBanner(); if (bn.innerHTML !== m) bn.innerHTML = m; }
@@ -1997,9 +2028,9 @@ function addRoom(k, type) {
   const people = (CREW[type] || []).map((p, i) => person(p, hash(fl + i * 3, c, f + 7), hash(c, i, fl)));
   if (type === 'hab' && v === 2) Object.assign(people[3], { x: -0.98, y: 0.32, z: 0.42 }); // no bunk here, so the sofa
   if (type === 'hab' && v) people[1].busy = 0; // only the first kind has a stove to stand at
-  roomObjs[k] = { f, fl, c, type, id: type + ':' + v, seed: h, people }; instDirty = true;
+  if (!roomObjs[k]) floorRooms[fl] = countFloor(fl) + 1; roomObjs[k] = { f, fl, c, type, id: type + ':' + v, seed: h, people }; instDirty = true;
 }
-function removeRoom(k) { if (roomObjs[k]) { delete roomObjs[k]; instDirty = true; } }
+function removeRoom(k) { if (roomObjs[k]) { floorRooms[roomObjs[k].fl]--; delete roomObjs[k]; instDirty = true; } }
 
 /* fills the instance buffers with the bays the camera can really see, and only when that changes */
 const im4 = new THREE.Matrix4(), it4 = new THREE.Matrix4(), icol = new THREE.Color(), white = new THREE.Color(1, 1, 1), litCol = {};
@@ -2408,9 +2439,10 @@ function stepStreet(dt) {
   // the raid
   n = 0; if (raidP >= 0) {
     const F = S.raidFace || 0, crewN = lineUp()[0], wall = S.kind === 'climb', burst = S.afterOpen && gameNow() - broke[F].t < 14000, a = raidP - 15 - (burst ? 0.6 : 0), open = a >= 0 && S.afterOpen, loot = S.afterLoot || 0, now = gameNow(), sink = clamp((raidP - 24.4) / 2, 0, 1) * 0.32; let rank = -1;
+    const apart = open ? Math.min(0.13, (burst ? 0.85 : 1.45) / Math.max(1, crewN - 1)) : 0.13; // the last one is out of sight before the street stops to wait for them
     const lead = marchAt(raidP), warm = calm ? 0 : heat * 0.5;
-    if (raidP < 1) fled.length = 0; settleLine(raidP);
-    for (let i = 0; i < crewN; i++) { const [fx0, fz] = formAt(i, crewN, raidP), fx = fx0, late = (i * 5 % crewN) * 0.13, rec = fled[i]; let x = fx, z = lead + fz, way = Math.PI, stride = lead > 11.3 ? 0.42 : 0, hide = false, carry = false, high = 0.03; if (!rec) rank++;
+    settleLine(raidP);
+    for (let i = 0; i < crewN; i++) { const [fx0, fz] = formAt(i, crewN, raidP), fx = fx0, late = (i * 5 % crewN) * apart, rec = fled[i]; let x = fx, z = lead + fz, way = Math.PI, stride = lead > 11.3 ? 0.42 : 0, hide = false, carry = false, high = 0.03; if (!rec) rank++;
       if (rec && rec.shot) { // hit: they walk on until the round lands, then go down and stay down
         if (now >= rec.at && !rec.down) { [x, z] = whereIs(i, now); rec.down = true; rec.x = x; rec.z = z; rec.at = now; const q = outTo(F, x + Math.sin(rec.twist) * 0.4, z + rec.back * 0.55); mark(now + 450, q[0], q[1], 0.62 + Math.random() * 0.16, WET, 0.95, 0.1); }
         [x, z] = whereIs(i, now); const s = rec.down ? (now - rec.at) / 1000 : 0, t = clamp((s - 0.1) / 0.5, 0, 1), lean = rec.down ? (s < 0.1 ? s * 3 : 0.3 * (1 - t) * rec.back + 1.5 * t * t) * (s < 0.1 ? 1 : rec.back) : 0;
@@ -2562,7 +2594,7 @@ function makeSound(ctx, out, noise, s, at) {
 const soundLen = (s) => Math.max(...[...(s.tones || []).map((a) => a[3] + a[4]), ...(s.hiss || []).map((a) => a[2] + a[3])]);
 /* browsers only allow sound after a tap or key, so everything starts there */
 function wakeSound() {
-  if (muted || S.paused) return;
+  if (muted || S.paused || standby) return;
   if (ac) { if (ac.state !== 'running' && ac.resume) ac.resume().catch(() => {}); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   try {
@@ -2624,7 +2656,7 @@ function gunfire(list, guns, down) {
 }
 /* what has changed since the last second decides what is heard, so a reload never repeats an alert */
 let heard = null;
-const hearing = () => ({ raid: S.raid, after: S.after, fires: Object.keys(S.fires).length, dark: !!S.blackout, fever: !!S.outbreak, held: S.shut >= shutGrace(), empty: S.stock <= 0, riots: S.riots || 0, offer: !!S.offer, crewbad: badCrews().length });
+const hearing = () => ({ raid: S.raid, after: S.after, fires: Object.keys(S.fires).length, dark: !!S.blackout, fever: !!S.outbreak, held: S.shut >= shutGrace() && !(S.toll > 0), empty: S.stock <= 0, riots: S.riots || 0, offer: !!S.offer, crewbad: badCrews().length });
 function hear() {
   const a = heard, b = hearing(); heard = b; setBeds(); ambTick(); if (S.raid > 8 && S.turrets && ac && !muted) makeShots(2); if (!a) return;
   if (nextAlert && ac && ac.currentTime >= alertEnd) { const n = nextAlert; nextAlert = null; if (ac.currentTime < n.by) play(n.name); }
@@ -2736,8 +2768,10 @@ function bindInput() {
     setTimeout(() => { if (armed && Date.now() - armed >= 3000) { armed = 0; b.textContent = 'New game'; } }, 3100);
   };
   window.addEventListener('resize', resize);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (attack() || Object.keys(S.fires).length) setPaused(true); save(); } /* leaving in the middle of trouble pauses it */ if (ac) { if (document.hidden) ac.suspend(); else if (!muted && !S.paused) ac.resume().catch(() => {}); } });
-  window.addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (attack() || Object.keys(S.fires).length) setPaused(true); save(); } /* leaving in the middle of trouble pauses it */ else checkTabs(); if (ac) { if (document.hidden) ac.suspend(); else if (!muted && !S.paused && !standby) ac.resume().catch(() => {}); } });
+  window.addEventListener('pagehide', () => save(true));
+  window.addEventListener('storage', otherSaved); window.addEventListener('focus', checkTabs); window.addEventListener('pageshow', checkTabs);
+  for (const e of ['pointerdown', 'pointerup', 'pointercancel', 'keydown', 'keyup', 'click']) window.addEventListener(e, wakePress, true);
   if (window.ResizeObserver) new ResizeObserver(resize).observe($('view'));
 }
 /* If frames come slowly, give up sharpness first and then the glow. A screen shows 60 frames or 30 and
@@ -2780,7 +2814,7 @@ function frame(t) {
   if (streetV) { const e = streetV * streetV * (3 - 2 * streetV), o = eyeStreet, a = ang + 0.1; cam.position.lerp(vA.set(Math.sin(a) * o.r, o.y, Math.cos(a) * o.r), e); lx = Math.sin(ang - YAW) * o.out * e; lz = Math.cos(ang - YAW) * o.out * e; ly = y + (o.at - y) * e; }
   // while raiders come up this side, a wide screen looks down far enough to keep them in the picture
   const front = ((Math.round((angT - YAW) / (Math.PI / 2)) % 4) + 4) % 4; peer += ((quiet && front === S.raidFace && floorT < 3 && !street ? 1 : 0) - peer) * (reduceMotion.matches ? 1 : k * 0.5); if (peer > 0.002) { const h = cam.position.y, to = h - Math.tan(Math.min(0.6, Math.atan2(h, dist - 16) - 0.305)) * dist; if (to < ly) ly += (to - ly) * peer * (1 - streetV); }
-  if (quake > 0.01) { quake = Math.max(0, quake - live * 1.7); const q = quake * quake * 0.22; cam.position.x += Math.sin(t / 17) * q; cam.position.y += Math.sin(t / 13 + 1) * q; }
+  if (quake > 0.01) { quake = Math.max(0, quake - live * 1.7); const q = quake * quake * 0.22, now = gameNow(); cam.position.x += Math.sin(now / 17) * q; cam.position.y += Math.sin(now / 13 + 1) * q; }
   cam.lookAt(lx, ly, lz);
   const aim = visit && sel ? { face: sel.face, x: (sel.col - 1.5) * SW, y: BASE + (sel.floor - 0.5) * FH, z: W / 2 + D * 0.6, w: 3.4, h: 2.5, up: 0.1 }
     : doorSel >= 0 ? quiet && doorSel === S.raidFace ? { face: doorSel, x: 0, y: 0.8, z: PLINTH / 2 + 3, w: 8.4, h: 7.4, up: 0.46 } : { face: doorSel, x: 0, y: S.turrets ? 1.45 : 1.1, z: PLINTH / 2, w: S.turrets ? 5.9 : 5.3, h: S.turrets ? 4.7 : 3.9, up: 0.27 } : null;
@@ -2817,20 +2851,21 @@ function loadState(data) {
   for (const k in S.rooms) if (TYPES[S.rooms[k]]) addRoom(k, S.rooms[k]); else delete S.rooms[k];
   for (const k in S.fires) if (!S.rooms[k]) delete S.fires[k];
   for (const k in S.crews) if (S.rooms[k] !== 'hab') delete S.crews[k];
+  S.tout = Math.min(S.tout, S.door.filter((x) => x <= 0).length); // older builds could leave a turret out with every door mended
   if (S.raid > 0 && !(S.n > 0)) S.raid = 0; if (S.in && !S.in.n) { S.in.n = 4; S.in.way = ''; } S.folk = S.folk.filter((p) => FOLK[p.id]); for (const k in S.wreck) if (!S.rooms[k]) delete S.wreck[k]; if (S.in && S.in.k && !S.rooms[S.in.k]) S.in = null; for (const p of S.folk) if (p.gone && !S.taken) { p.gone = false; settle(p); } if (!ENDINGS[S.over]) S.over = '';
   dressHomes(); drawOver();
-  pausedAt = performance.now(); if (!S.paused) { S.paused = false; if (beatT) beat(1000); } else clearTimeout(beatT); drawPause(); if (ac && !muted) { if (S.paused) ac.suspend(); else ac.resume().catch(() => {}); }
-  panel = null; alertsNow = ''; clearFire(); quake = 0; gapNow = S.doors ? 3.7 : 1.3; for (const b of broke) { b.on = false; b.t = -1e9; } street = false; streetV = 0; heard = nextAlert = null;
+  pausedAt = performance.now(); if (!S.paused) { S.paused = false; if (running) beat(1000); } else clearTimeout(beatT); drawPause(); if (ac && !muted) { if (S.paused) ac.suspend(); else ac.resume().catch(() => {}); }
+  panel = null; alertsNow = ''; clearFire(); quake = 0; gapNow = S.doors ? 3.7 : 1.3; if (attack() || S.after > 0) { const [n, still] = lineUp(); for (let i = still; i < n; i++) fled[i] = { t: -1e9, z: 0 }; } /* whoever was stopped before a reload is gone */ for (const b of broke) { b.on = false; b.t = -1e9; } stepDoors(0, 1); /* a paused game never slides them into place */ street = false; streetV = 0; heard = nextAlert = null;
   floorT = floorNow = clamp(S.floor || 1, 1, FLOORS); angT = ang = S.turn * Math.PI / 2 + YAW;
   select(null); drawHud(); drawLog(); syncRoomPeople();
 }
 function start(hot) {
   if (!window.THREE || !initScene()) { $('nogl').hidden = false; return; }
-  let data = hot && hot.rooms ? hot : null;
+  lastSave = readSave(); let data = hot && hot.rooms && facts(lastSave).no <= (+hot.no || 0) ? hot : null;
   if (!data) { try { data = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { data = null; } }
   loadState(data && data.rooms ? data : null);
   bindInput(); resize(); startGuide(!!(data && data.rooms));
-  if (!S.paused) beat(1000);
+  running = true; if (!S.paused) beat(1000); if (!document.hidden) save();
   requestAnimationFrame(frame);
   if (document.fonts && document.fonts.load) document.fonts.load('700 40px "Chakra Petch"').then(redrawSigns, () => {});
   if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => S);
